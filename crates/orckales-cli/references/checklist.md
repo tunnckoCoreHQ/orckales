@@ -52,7 +52,7 @@ No requirement here can be met by declaring something out of reach.
 - There are no equivalent mutants. A surviving mutant shows a missing history, observation, law, or work bound, or dead code.
 - An effect that no check observes is an effect that the driver does not record. Record it, or remove the code that causes it.
 - The gap check excludes no owned code. An attribute `#[mutants::skip]` and an exclusion in `.cargo/mutants.toml` remove mutants before the gap check sees them, so each one on owned code is an exit and a finding.
-- A mutant that does not build is `unviable`. It is not a gap.
+- A mutant of cargo-mutants that does not build is `unviable`. It is not a gap. An authored mutant that does not build is `does-not-apply`, which is a gap, so correct the mutant.
 - A gap that nobody can kill or remove is a framework bug. Stop work on it, and report it to the maintainer with the mutant id and the evidence.
 - A mutant that no oracle could possibly detect is invalid. cargo-mutants can make one, and Orckales does not filter it, so report it as a framework bug. The author does not decide that a mutant is invalid, and the label does not close a gap.
 

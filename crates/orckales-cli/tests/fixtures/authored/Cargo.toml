@@ -1,0 +1,13 @@
+[package]
+name = "orckales-authored"
+description = "A crate with authored mutants in `mutants/`. The tests of cargo-orckales check that the gap check applies each one in place, judges it with the tests of its owners, and leaves the source as it was."
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Not a member of the repository's workspace: the gap check runs on it alone.
+[workspace]
+
+[dependencies]
+orckales-core = { path = "../../../../orckales-core" }

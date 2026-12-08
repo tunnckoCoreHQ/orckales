@@ -1,0 +1,8 @@
+{
+  "id": "free-single-stop",
+  "source": "src/fare.rs",
+  "find": "stops == 0",
+  "replace": "stops == 1",
+  "intent": "a ride of one stop is free",
+  "author": "the tests of cargo-orckales"
+}

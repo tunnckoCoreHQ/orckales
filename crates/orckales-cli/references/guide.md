@@ -52,7 +52,7 @@ Like a fuzzer, an oracle generates many inputs. A fuzzer waits for a crash. An o
 | --- | --- |
 | Property-based testing | proptest generates and shrinks the histories. |
 | Model-based testing | proptest-state-machine generates legal call sequences. |
-| Mutation testing | cargo-mutants makes the mutants that the gap check runs. |
+| Mutation testing | cargo-mutants makes the mutants that the gap check runs. `--mutants` adds the mutants that you write. |
 | Lint | dylint runs the oracle lints. |
 
 ## One complete oracle

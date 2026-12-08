@@ -278,7 +278,7 @@ Every few seconds, read the lines that are new since you last looked, for exampl
 
 Stop the run early only when it is clearly wrong, for example a gap count far beyond what the oracle owns. Stop it by the process ID you recorded (`kill "$PID"`), and it ends with `done stopped`. Never stop it by name (`pkill -f orckales`, `killall`). That kills every matching process on the machine, including other people's and other agents' runs.
 
-Other agents may run the gap check on the same machine at the same time. Give each run's log a path of its own, as above, and never a fixed path under `/tmp`. Two runs on one package of one checkout also share the report directory, `target/orckales/<package>/`, and a new run removes the files of the run before it. Give a second run its own directory with `--out <dir>`.
+Other agents may run the gap check on the same machine at the same time. Give each run's log a path of its own, as above, and never a fixed path under `/tmp`. Two runs on one package of one checkout also share the report directory, `target/orckales/<package>/`, and the check refuses the second run while the first one runs. Give a second run its own directory with `--out <dir>`. A run with `--mutants` changes source files of the package while it runs, so never start a second check on that checkout, and do not build, test, or edit the package until its `done` line.
 
 **Read the exit code.**
 
@@ -288,7 +288,7 @@ Other agents may run the gap check on the same machine at the same time. Give ea
 - **3.** An error in a tool. The run prints `error <message>`, and `error.log` in the report directory has the output. Report it with that file, and do not change the oracle to get around it.
 - **130 or 143.** A signal stopped the run.
 
-**Narrow a run while you iterate.** `--source <file>` checks one production file, and `--property <id>` judges with one property. Both make a partial run, so run the full check before you call gaps closed.
+**Narrow a run while you iterate.** `--only <id>` runs the named mutants again, `--source <file>` checks one production file, and `--property <id>` judges with one property. Each makes a partial run, and the `config` line, the `summary` line, and the report say so. Run the full check before you call gaps closed.
 
 Each gap comes with one instruction. Follow it, and follow step 8 of `cargo orckales skill design` for what a gap means. There are no equivalent mutants and no exits. A surviving mutant shows only that the current histories did not expose that code. If you believe the code is dead, first rule out a missing history, observation, or law, as that step says. Removing it is a production change, so tell the developer, and rerun the properties and the gap check. If a gap can be neither killed nor removed, stop work on that gap and report its id and evidence to the developer.
 

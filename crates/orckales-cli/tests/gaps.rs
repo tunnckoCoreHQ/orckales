@@ -2,13 +2,31 @@
 //! are weak on purpose. These tests need `cargo-mutants` on the path.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use rustix::process::{Pid, Signal, kill_process};
+
+/// An authored mutant changes the source of the `authored` fixture in place
+/// while it runs, so one test at a time runs on that fixture.
+static AUTHORED_FIXTURE: Mutex<()> = Mutex::new(());
+
+fn authored_fixture() -> MutexGuard<'static, ()> {
+    AUTHORED_FIXTURE
+        .lock()
+        .unwrap_or_else(|failed| failed.into_inner())
+}
 
 fn fixture(name: &str) -> PathBuf {
+    fixture_path(name, "Cargo.toml")
+}
+
+fn fixture_path(name: &str, file: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name)
-        .join("Cargo.toml")
+        .join(file)
 }
 
 fn gaps(arguments: &[&str], out: &Path) -> Output {
@@ -16,14 +34,58 @@ fn gaps(arguments: &[&str], out: &Path) -> Output {
 }
 
 fn gaps_of(fixture_name: &str, arguments: &[&str], out: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_cargo-orckales"))
+    command(fixture_name, arguments, out)
+        .output()
+        .expect("the binary runs")
+}
+
+/// The gap check with its output in a pipe, for a test that stops it.
+fn start(fixture_name: &str, arguments: &[&str], out: &Path) -> Child {
+    command(fixture_name, arguments, out)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the binary runs")
+}
+
+fn command(fixture_name: &str, arguments: &[&str], out: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cargo-orckales"));
+    command
         .args(["orckales", "gaps", "--manifest-path"])
         .arg(fixture(fixture_name))
         .arg("--out")
         .arg(out)
-        .args(arguments)
-        .output()
-        .expect("the binary runs")
+        .args(arguments);
+
+    command
+}
+
+fn read(file: &Path) -> String {
+    std::fs::read_to_string(file).unwrap_or_else(|error| panic!("{}: {error}", file.display()))
+}
+
+fn results(out: &Path) -> serde_json::Value {
+    serde_json::from_str(&read(&out.join("results.json"))).unwrap()
+}
+
+/// Waits until no running process has `marker` in its command line.
+#[cfg(target_os = "linux")]
+#[track_caller]
+fn assert_no_process_with(marker: &str) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let left: Vec<String> = std::fs::read_dir("/proc")
+            .unwrap()
+            .filter_map(|entry| std::fs::read(entry.ok()?.path().join("cmdline")).ok())
+            .map(|arguments| String::from_utf8_lossy(&arguments).replace('\0', " "))
+            .filter(|arguments| arguments.contains(marker))
+            .collect();
+        if left.is_empty() {
+            break;
+        }
+
+        assert!(Instant::now() < deadline, "still running: {left:?}");
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 fn lines(output: &Output) -> Vec<String> {
@@ -111,6 +173,9 @@ fn the_gap_check_names_each_weakness_of_the_fixture() {
             .unwrap();
     assert_eq!(results["provisional"], true);
     assert_eq!(results["seed"], 1869767531u64);
+    // Nothing restricts this run, so its counts are those of the package.
+    assert_eq!(results["partial"], false);
+    assert!(!lines.iter().any(|line| line.contains("partial")));
 
     // A law rejects the change, and the result names the law.
     let killed = mutant(&results, "replace fee -> u64 with 0");
@@ -190,6 +255,53 @@ fn a_run_with_gaps_exits_with_0_unless_gaps_are_denied() {
             .unwrap()
             .starts_with("orckales: done completed, 2 gaps, report ")
     );
+
+    // `--source` restricts the run, and every place that gives its counts
+    // says so.
+    assert!(lines[0].ends_with(", partial (--source)"), "{}", lines[0]);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("orckales: summary ")
+                && line.ends_with("0 unowned (partial) (provisional)")),
+        "{}",
+        lines.join("\n")
+    );
+    assert_eq!(results(out.path())["partial"], true);
+    assert!(read(&out.path().join("summary.md")).contains("- **Partial run.** `--source` "));
+}
+
+#[test]
+fn an_id_that_is_no_owned_mutant_is_refused() {
+    let out = tempfile::tempdir().unwrap();
+
+    let output = gaps(
+        &[
+            "--property",
+            "label-text",
+            "--only",
+            "m00000000,authored:nothing",
+            "--only",
+            "x00000000",
+        ],
+        out.path(),
+    );
+    let lines = lines(&output);
+
+    assert_eq!(output.status.code(), Some(2), "{}", lines.join("\n"));
+    assert!(
+        lines[0].ends_with(", partial (--only, --property)"),
+        "{}",
+        lines[0]
+    );
+    assert_lines(
+        &lines,
+        &[
+            "orckales: refused --only names \"m00000000\", which is no owned mutant of the selected files",
+            "orckales: fix name an id that a `gap` line or results.json prints",
+        ],
+    );
+    assert_eq!(lines.last().unwrap(), "orckales: done refused");
 }
 
 #[test]
@@ -335,18 +447,9 @@ fn only_the_tests_of_its_owners_judge_a_mutant() {
 #[test]
 fn a_reader_that_goes_away_stops_the_run_and_its_child_processes() {
     use std::io::{BufRead, BufReader};
-    use std::process::Stdio;
-    use std::time::{Duration, Instant};
 
     let out = tempfile::tempdir().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_cargo-orckales"))
-        .args(["orckales", "gaps", "--manifest-path"])
-        .arg(fixture("weak"))
-        .arg("--out")
-        .arg(out.path())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("the binary runs");
+    let mut child = start("weak", &[], out.path());
 
     // Read one line, as `head -1` does, then close the pipe.
     let mut reader = BufReader::new(child.stdout.take().unwrap());
@@ -360,22 +463,7 @@ fn a_reader_that_goes_away_stops_the_run_and_its_child_processes() {
     assert_eq!(status.code(), Some(141));
 
     // The children of the run name its output directory in their arguments.
-    let marker = out.path().to_string_lossy().to_string();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        let left: Vec<String> = std::fs::read_dir("/proc")
-            .unwrap()
-            .filter_map(|entry| std::fs::read(entry.ok()?.path().join("cmdline")).ok())
-            .map(|arguments| String::from_utf8_lossy(&arguments).replace('\0', " "))
-            .filter(|arguments| arguments.contains(&marker))
-            .collect();
-        if left.is_empty() {
-            break;
-        }
-
-        assert!(Instant::now() < deadline, "still running: {left:?}");
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    assert_no_process_with(&out.path().to_string_lossy());
 }
 
 #[test]
@@ -427,4 +515,438 @@ fn ownership_follows_calls_and_hidden_or_probe_only_code_is_named() {
     // The hidden code is the one gap, and `--deny-gaps` makes it exit code 1.
     assert_eq!(results["counts"]["gaps"], 1);
     assert_eq!(output.status.code(), Some(1), "{}", lines.join("\n"));
+}
+
+#[test]
+fn authored_mutants_are_applied_in_place_and_judged_as_the_others() {
+    let _one_at_a_time = authored_fixture();
+    let out = tempfile::tempdir().unwrap();
+    let mutants = fixture_path("authored", "mutants");
+    let mutants = mutants.to_str().unwrap();
+    let sources = ["src/fare.rs", "src/pass.rs"].map(|file| fixture_path("authored", file));
+    let before = sources.each_ref().map(|file| read(file));
+
+    let output = gaps_of(
+        "authored",
+        &["--mutants", mutants, "--timeout", "8"],
+        out.path(),
+    );
+    let lines = lines(&output);
+    let results = results(out.path());
+
+    assert_eq!(output.status.code(), Some(0), "{}", lines.join("\n"));
+    // The source is as it was, and no journal waits for a restore.
+    assert_eq!(sources.each_ref().map(|file| read(file)), before);
+    assert!(!out.path().join("journal.json").exists());
+    assert_eq!(results["partial"], false);
+
+    // Both owners reject the mutant, each in a run of its own test, and the
+    // result holds the verdicts of both.
+    let killed = mutant(&results, "a ride costs more than the cap");
+    assert_eq!(killed["id"], "authored:forget-the-cap");
+    assert_eq!(killed["class"], "killed", "{}", lines.join("\n"));
+    assert_eq!(killed["function"], "capped");
+    assert_eq!(killed["author"], "the tests of cargo-orckales");
+    assert_eq!(
+        killed["owners"],
+        serde_json::json!(["cap-holds", "fare-of-ride"])
+    );
+    let rejected_by: Vec<&str> = killed["rejections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|rejection| rejection["property"].as_str().unwrap())
+        .collect();
+    assert!(rejected_by.contains(&"cap-holds"), "{rejected_by:?}");
+    assert!(rejected_by.contains(&"fare-of-ride"), "{rejected_by:?}");
+    let logs = out.path().join("authored/forget-the-cap");
+    let of_cap = read(&logs.join("test-1.log"));
+    assert!(of_cap.contains("\"property\":\"cap-holds\""), "{of_cap}");
+    assert!(!of_cap.contains("fare-of-ride"), "{of_cap}");
+    let of_fare = read(&logs.join("test-2.log"));
+    assert!(
+        of_fare.contains("\"property\":\"fare-of-ride\""),
+        "{of_fare}"
+    );
+    assert!(!of_fare.contains("cap-holds"), "{of_fare}");
+
+    // No history is a ride of 100 stops, and the existing classes say so.
+    let survivor = mutant(&results, "a ride of 100 stops or more is free");
+    assert_eq!(survivor["class"], "not-observed");
+    assert_eq!(survivor["owners"], serde_json::json!(["fare-of-ride"]));
+    // The test of the owner does not end, and the time limit ends it.
+    let endless = mutant(
+        &results,
+        "the count of the stops never ends for a ride of no stop",
+    );
+    assert_eq!(endless["class"], "timeout");
+    #[cfg(target_os = "linux")]
+    assert_no_process_with(&fixture_path("authored", "target").to_string_lossy());
+
+    // An authored mutant that cannot run is an error of its author: a gap.
+    let no_file = mutant(
+        &results,
+        "a change to a file that the package does not have",
+    );
+    assert_eq!(no_file["class"], "does-not-apply");
+    assert!(
+        no_file["message"]
+            .as_str()
+            .unwrap()
+            .contains("`src/tickets.rs` cannot be read")
+    );
+    let twice = mutant(&results, "a text that the source holds more than once");
+    assert_eq!(twice["class"], "does-not-apply");
+    assert_eq!(
+        twice["message"],
+        "Update the `find` text of this authored mutant so that it occurs exactly once in the source. It occurs more than once in `src/fare.rs`."
+    );
+    let no_build = mutant(&results, "code that does not build");
+    assert_eq!(no_build["class"], "does-not-apply");
+    assert_eq!(
+        no_build["owners"],
+        serde_json::json!(["cap-holds", "fare-of-ride"])
+    );
+    assert!(
+        no_build["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Correct the `replace` text of this authored mutant")
+    );
+    assert!(read(&out.path().join("authored/no-build/build.log")).contains("error[E0599]"));
+    assert_eq!(results["counts"]["unviable"], 0);
+
+    // Its only owner fails with no mutant active.
+    let blocked = mutant(&results, "a day of a pass costs two rides");
+    assert_eq!(blocked["class"], "blocked");
+    assert_eq!(blocked["owners"], serde_json::json!(["pass-price"]));
+    // No property owns `free`.
+    let unowned = results["unowned"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|mutant| mutant["id"] == "authored:free-single-stop")
+        .expect("the mutant is unowned");
+    assert_eq!(unowned["function"], "free");
+    assert_eq!(unowned["author"], "the tests of cargo-orckales");
+
+    assert_lines(
+        &lines,
+        &[
+            "orckales: note unowned src/fare.rs#free L24 a ride of one stop is free",
+            "orckales: blocked src/pass.rs#pass L5 authored:pass-for-two a day of a pass costs two rides",
+            "orckales: legend does-not-apply: ",
+            "orckales: gap does-not-apply L0 authored:no-such-file ",
+            "orckales: gap does-not-apply L18 authored:no-build ",
+            "orckales: gap not-observed L13 authored:free-long-rides ",
+        ],
+    );
+    // The mutants of cargo-mutants and the authored mutants count in one
+    // total: the six authored mutants come after the others.
+    let progress: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.starts_with("orckales: progress "))
+        .collect();
+    let total = progress.len();
+    assert!(total > 6, "{progress:?}");
+    for (index, line) in progress.iter().enumerate() {
+        let count = format!("orckales: progress {}/{total} ", index + 1);
+        assert!(line.starts_with(&count), "{line}");
+        assert_eq!(index >= total - 6, line.contains(" authored:"), "{line}");
+    }
+
+    let summary = read(&out.path().join("summary.md"));
+    assert!(summary.contains("## Authored mutants"), "{summary}");
+    assert!(summary.contains(
+        "| `authored:forget-the-cap` | the tests of cargo-orckales | `src/fare.rs#capped` line 18 | a ride costs more than the cap | killed |"
+    ));
+    assert!(!summary.contains("Partial run"));
+
+    // A second run names one mutant of each kind, and only they run again.
+    let of_cargo_mutants = mutant(&results, "replace capped -> u64 with 0")["id"]
+        .as_str()
+        .unwrap();
+    let only = format!("{of_cargo_mutants},authored:free-long-rides");
+
+    let output = gaps_of(
+        "authored",
+        &["--mutants", mutants, "--timeout", "8", "--only", &only],
+        out.path(),
+    );
+    let lines = self::lines(&output);
+    let results = self::results(out.path());
+
+    assert_eq!(output.status.code(), Some(0), "{}", lines.join("\n"));
+    let classes: Vec<(&str, &str)> = results["mutants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|mutant| {
+            (
+                mutant["id"].as_str().unwrap(),
+                mutant["class"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        classes,
+        [
+            ("authored:free-long-rides", "not-observed"),
+            (of_cargo_mutants, "killed")
+        ]
+    );
+    assert_lines(
+        &lines,
+        &[
+            "orckales: progress 1/2 killed ",
+            "orckales: progress 2/2 not-observed authored:free-long-rides ",
+            "orckales: summary 2 mutants in owned code: 1 killed, 1 gaps, 0 unviable; 0 unowned (partial) (provisional)",
+        ],
+    );
+    // The run is about the two mutants, so it has no word on other code.
+    assert!(lines[0].ends_with(", partial (--only)"), "{}", lines[0]);
+    assert!(!has(&lines, "orckales: note "));
+    assert!(!has(&lines, "orckales: blocked "));
+    assert_eq!(results["partial"], true);
+    assert_eq!(results["unowned"], serde_json::json!([]));
+    assert!(read(&out.path().join("summary.md")).contains("- **Partial run.** `--only` "));
+    assert_eq!(sources.each_ref().map(|file| read(file)), before);
+}
+
+#[test]
+fn a_source_selects_the_authored_mutants_of_its_file() {
+    let _one_at_a_time = authored_fixture();
+    let out = tempfile::tempdir().unwrap();
+    let mutants = fixture_path("authored", "mutants");
+
+    let output = gaps_of(
+        "authored",
+        &[
+            "--mutants",
+            mutants.to_str().unwrap(),
+            "--source",
+            "src/pass.rs",
+        ],
+        out.path(),
+    );
+    let lines = lines(&output);
+
+    assert_eq!(output.status.code(), Some(0), "{}", lines.join("\n"));
+    let authored: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains(" authored:"))
+        .collect();
+    assert_eq!(
+        authored,
+        [
+            "orckales: blocked src/pass.rs#pass L5 authored:pass-for-two a day of a pass costs two rides",
+            "orckales: gap blocked L5 authored:pass-for-two a day of a pass costs two rides",
+        ]
+    );
+}
+
+#[test]
+fn a_run_stopped_in_the_middle_of_an_authored_mutant_leaves_the_source_as_it_was() {
+    let _one_at_a_time = authored_fixture();
+    let out = tempfile::tempdir().unwrap();
+    let mutants = fixture_path("authored", "mutants");
+    let source = fixture_path("authored", "src/fare.rs");
+    let before = read(&source);
+
+    // The test of the owner does not end under this mutant, so the mutant
+    // stays in the file until the run stops.
+    let mut child = start(
+        "authored",
+        &[
+            "--mutants",
+            mutants.to_str().unwrap(),
+            "--only",
+            "authored:stuck-count",
+            "--timeout",
+            "600",
+        ],
+        out.path(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(300);
+    while std::fs::read_to_string(&source).is_ok_and(|now| now == before) {
+        assert!(Instant::now() < deadline, "the mutant was not applied");
+        assert_eq!(child.try_wait().unwrap(), None, "the run ended early");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(out.path().join("journal.json").exists());
+
+    kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
+    let output = child.wait_with_output().unwrap();
+    let lines = lines(&output);
+
+    assert_eq!(output.status.code(), Some(143), "{}", lines.join("\n"));
+    assert_eq!(lines.last().unwrap(), "orckales: done stopped (SIGTERM)");
+    assert_eq!(read(&source), before);
+    assert!(!out.path().join("journal.json").exists());
+    #[cfg(target_os = "linux")]
+    assert_no_process_with(&fixture_path("authored", "target").to_string_lossy());
+}
+
+#[test]
+fn a_journal_that_a_killed_run_left_is_restored_first() {
+    let out = tempfile::tempdir().unwrap();
+    let source = out.path().join("fare.rs");
+    let journal = out.path().join("journal.json");
+    let no_mutants = out.path().join("no-mutants");
+    std::fs::write(&source, "the mutant\n").unwrap();
+    std::fs::write(
+        &journal,
+        serde_json::json!({ "file": source, "content": "as it was\n" }).to_string(),
+    )
+    .unwrap();
+    std::fs::create_dir(&no_mutants).unwrap();
+
+    // The run restores the file, then it is refused for its empty directory.
+    let output = gaps(&["--mutants", no_mutants.to_str().unwrap()], out.path());
+    let lines = lines(&output);
+
+    assert_eq!(output.status.code(), Some(2), "{}", lines.join("\n"));
+    assert!(lines[0].starts_with("orckales: config "), "{}", lines[0]);
+    assert_eq!(
+        lines[1],
+        format!(
+            "orckales: note restored {} from the journal of a run that did not end: an authored mutant was in it",
+            source.display()
+        )
+    );
+    assert!(
+        lines[2].starts_with("orckales: refused --mutants names "),
+        "{}",
+        lines[2]
+    );
+    assert!(lines[2].ends_with(", which holds no `*.json` file"));
+    assert_eq!(read(&source), "as it was\n");
+    assert!(!journal.exists());
+}
+
+#[test]
+fn a_file_that_is_not_an_authored_mutant_is_refused_before_the_baseline() {
+    let mutant = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut mutant = serde_json::json!({
+            "id": "wrong-word",
+            "source": "src/label.rs",
+            "find": "parcel-",
+            "replace": "package-",
+            "intent": "the label has another word",
+            "author": "the tests",
+        });
+        change(&mut mutant);
+
+        mutant.to_string()
+    };
+    let valid = mutant(&|_| {});
+    let with = |field: &'static str, value: serde_json::Value| {
+        mutant(&move |mutant| mutant[field] = value.clone())
+    };
+    let not_one = "orckales: refused one.json is not an authored mutant: ";
+    let cases: Vec<(Vec<String>, String)> = vec![
+        (vec!["{".to_string()], format!("{not_one}it is not JSON: ")),
+        (
+            vec![format!("[{valid}]")],
+            format!("{not_one}it is not a JSON object"),
+        ),
+        (
+            vec![with("line", 3.into())],
+            format!("{not_one}unknown field `line`"),
+        ),
+        (
+            vec![mutant(&|mutant| {
+                mutant.as_object_mut().unwrap().remove("author");
+            })],
+            format!("{not_one}missing field `author`"),
+        ),
+        (
+            vec![with("find", 3.into())],
+            format!("{not_one}invalid type: integer `3`, expected a string"),
+        ),
+        (
+            vec![with("intent", "".into())],
+            format!("{not_one}the field `intent` is empty"),
+        ),
+        (
+            vec![with("intent", "two\nlines".into())],
+            format!("{not_one}the field `intent` has a line break"),
+        ),
+        (
+            vec![with("id", "wrong word".into())],
+            "orckales: refused one.json: the id \"wrong word\" has a character other than a letter, a digit, `-`, and `_`".to_string(),
+        ),
+        (
+            vec![valid.clone(), valid.clone()],
+            "orckales: refused one.json and two.json both have the id \"wrong-word\"".to_string(),
+        ),
+        (
+            vec![with("replace", "parcel-".into())],
+            "orckales: refused one.json: `find` and `replace` are the same text".to_string(),
+        ),
+        (
+            vec![with("source", "../weak/src/label.rs".into())],
+            "orckales: refused one.json: `source` is ../weak/src/label.rs, which leaves package orckales-weak".to_string(),
+        ),
+        (
+            vec![with("source", "/etc/hosts".into())],
+            "orckales: refused one.json: `source` is /etc/hosts, which leaves package orckales-weak".to_string(),
+        ),
+    ];
+
+    for (files, refused) in cases {
+        let out = tempfile::tempdir().unwrap();
+        let mutants = tempfile::tempdir().unwrap();
+        for (name, content) in ["one.json", "two.json"].iter().zip(&files) {
+            std::fs::write(mutants.path().join(name), content).unwrap();
+        }
+
+        let output = gaps(&["--mutants", mutants.path().to_str().unwrap()], out.path());
+        let lines = lines(&output);
+
+        assert_eq!(output.status.code(), Some(2), "{}", lines.join("\n"));
+        assert_lines(&lines, &[&refused, "orckales: fix "]);
+        assert_eq!(lines.last().unwrap(), "orckales: done refused");
+        assert!(!has(&lines, "orckales: baseline "), "{}", lines.join("\n"));
+    }
+}
+
+#[test]
+fn a_second_run_on_the_same_output_directory_is_refused() {
+    use std::io::{BufRead, BufReader};
+
+    let out = tempfile::tempdir().unwrap();
+    let mut first = start("weak", &[], out.path());
+
+    // The first run has the lock when it says its first line.
+    let mut reader = BufReader::new(first.stdout.take().unwrap());
+    let mut config = String::new();
+    reader.read_line(&mut config).unwrap();
+    assert!(config.starts_with("orckales: config "), "{config}");
+
+    let second = gaps(&[], out.path());
+    assert_eq!(second.status.code(), Some(2));
+    assert_eq!(
+        lines(&second),
+        [
+            format!(
+                "orckales: refused another gap check runs with the output directory {}",
+                out.path().display()
+            ),
+            "orckales: fix wait for that run to end, or give this run a directory of its own with --out".to_string(),
+            "orckales: done refused".to_string(),
+        ]
+    );
+
+    // The first run never gives the lock back: the kernel does, when the
+    // process ends. The file of the lock stays, and it is no lock: a third
+    // run gets as far as its own mistake, a directory that does not exist.
+    kill_process(Pid::from_child(&first), Signal::TERM).unwrap();
+    assert_eq!(first.wait().unwrap().code(), Some(143));
+    assert!(out.path().join("lock").exists());
+
+    let nothing = out.path().join("nothing");
+    let third = gaps(&["--mutants", nothing.to_str().unwrap()], out.path());
+    assert_eq!(third.status.code(), Some(2));
+    assert_lines(&lines(&third), &["orckales: refused --mutants names "]);
 }

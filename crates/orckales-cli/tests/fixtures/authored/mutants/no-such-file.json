@@ -1,0 +1,8 @@
+{
+  "id": "no-such-file",
+  "source": "src/tickets.rs",
+  "find": "stops == 0",
+  "replace": "stops == 1",
+  "intent": "a change to a file that the package does not have",
+  "author": "the tests of cargo-orckales"
+}

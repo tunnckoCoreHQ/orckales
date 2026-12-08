@@ -89,10 +89,8 @@ pub fn run(run: &Run<'_>) -> Result<Baseline, Stop> {
 
 fn build(run: &Run<'_>, log: &Path) -> Result<(), Stop> {
     let package = &run.workspace.package;
-    let mut command = run.workspace.cargo();
-    command
-        .args(["test", "-p", package, "--tests", "--no-run"])
-        .args(run.args.features());
+    let mut command = run.cargo_test();
+    command.arg("--no-run");
 
     let (status, _) = process::run(command, log, &run.signals)?;
     if status.success() {
@@ -109,10 +107,8 @@ fn build(run: &Run<'_>, log: &Path) -> Result<(), Stop> {
 }
 
 fn test(run: &Run<'_>, log: &Path) -> Result<String, Stop> {
-    let mut command = run.workspace.cargo();
+    let mut command = run.cargo_test();
     command
-        .args(["test", "-p", &run.workspace.package, "--tests"])
-        .args(run.args.features())
         .arg("--no-fail-fast")
         .env(EVIDENCE_ENV, "1")
         .env("PROPTEST_RNG_SEED", run.args.seed.to_string())

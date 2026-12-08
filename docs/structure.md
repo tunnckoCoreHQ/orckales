@@ -44,6 +44,8 @@ orckales/
 │   │   │       ├── baseline.rs     # The tests with no mutant active
 │   │   │       ├── subjects.rs     # The mutants and the properties that own them
 │   │   │       ├── campaign.rs     # One run of cargo-mutants, read as it goes
+│   │   │       ├── authored.rs     # The authored mutants: their files, their places, their runs
+│   │   │       ├── journal.rs      # The patch of one source file, and its restore
 │   │   │       ├── classify.rs     # The class of each mutant
 │   │   │       └── report.rs       # `results.json`, `summary.md`, the last lines
 │   │   ├── skills/                 # The agent skills, built into the binary
@@ -55,6 +57,7 @@ orckales/
 │   │       ├── lint.rs             # `lint` through the real binary (ignored by default)
 │   │       └── fixtures/
 │   │           ├── weak/           # A crate whose oracles are weak on purpose
+│   │           ├── authored/       # A crate with authored mutants in `mutants/`, one for each way one ends
 │   │           └── outside/        # A crate that does not build in a copy, with `greeting.txt`
 │   └── orckales-lints/             # The dylint library, outside the workspace
 │       ├── rust-toolchain.toml     # The nightly toolchain of the lints
@@ -74,6 +77,7 @@ orckales/
 | `crates/orckales-core/src/evidence.rs` | The contract between the library and the binary: `Record`, `PROTOCOL`, `MARKER` |
 | `crates/orckales-cli/src/gaps/mod.rs` | The order of a gap check and its exit codes |
 | `crates/orckales-cli/src/gaps/classify.rs` | Which class a mutant gets, and the message of each gap |
+| `crates/orckales-cli/src/gaps/journal.rs` | The only code that changes a source file of the package under check, and the code that restores it |
 | `crates/orckales-cli/src/skill.rs` | The list of skills in the binary |
 | `crates/orckales-cli/src/docs.rs` | The list of reference documents in the binary |
 | `crates/orckales-cli/references/glossary.md` | The terms. The root `GLOSSARY.md` links to it |
@@ -87,7 +91,7 @@ orckales/
 - `orckales-cli` depends on `orckales-core` with the `evidence` feature only. It reads records, and it never runs an oracle.
 - `orckales-lints` depends on neither. It finds oracle files by their text.
 - `examples/demo` and the fixtures under `crates/orckales-cli/tests/fixtures` depend on `orckales-core` by path. The production code of the demo uses it with `default-features = false`.
-- In `orckales-cli/src/gaps`, only `protocol.rs` prints output lines, and only `process.rs` starts long child processes.
+- In `orckales-cli/src/gaps`, only `protocol.rs` prints output lines, and only `process.rs` starts long child processes. Only `journal.rs` writes to a source file of the package under check.
 - Every command of `orckales-cli` names its exit codes with the constants of `gaps/protocol.rs`. `skill.rs` and `docs.rs` print through `document.rs`, which ends the command with the exit code 141 when the reader of the output is gone.
 
 ## Changes Log
@@ -95,3 +99,4 @@ orckales/
 - 2026-12-08: Initial documentation
 - 2026-12-08: `docs.rs` and `document.rs` for the `docs` command, and one set of exit code names
 - 2026-12-08: `float` in `trace.rs`
+- 2026-12-08: Added `authored.rs`, `journal.rs`, and the `authored` fixture

@@ -1,6 +1,6 @@
 # The gap check
 
-`cargo orckales gaps` answers one question: which owned production code can change while no law rejects the change. It runs cargo-mutants on the code that the properties own. Each mutant runs against the tests of its owners only, with one fixed seed. The result names the law that rejected each mutant, and it names each gap with the one thing to do about it.
+`cargo orckales gaps` answers one question: which owned production code can change while no law rejects the change. It runs cargo-mutants on the code that the properties own, and it runs the authored mutants that `--mutants` gives it. Each mutant runs against the tests of its owners only, with one fixed seed. The result names the law that rejected each mutant, and it names each gap with the one thing to do about it.
 
 A gap is owned production code that a mutant changed while no law rejected the change on a route that replays. There is no list of accepted gaps. Close a gap with an observation, a law, a history, or a work bound, or remove the code.
 
@@ -10,6 +10,8 @@ A gap is owned production code that a mutant changed while no law rejected the c
 cargo orckales gaps
 cargo orckales gaps -p my-package
 cargo orckales gaps --source src/slug.rs --property slug-text
+cargo orckales gaps --mutants mutants
+cargo orckales gaps --mutants mutants --only m18e960e2,authored:forget-the-cap
 cargo orckales gaps --deny-gaps
 ```
 
@@ -21,22 +23,28 @@ It needs `cargo-mutants` on the path: `cargo install --locked cargo-mutants`. It
 | `-p`, `--package <NAME>` | The package to check. | The package of the current directory, or the only package. |
 | `--source <FILE>` | A production file to check, relative to the package. Repeat it for more files. | Every file that a property owns. |
 | `--property <ID>` | A property to check with, by id. Repeat it for more properties. | Every property. |
+| `--mutants <DIR>` | A directory of authored mutants, one `*.json` file for each. See "Authored mutants". | No authored mutant. |
+| `--only <ID>` | A mutant to run again, by the id that a `gap` line or `results.json` gives it. Repeat it, or separate the ids with commas. | Every mutant. |
 | `-F`, `--features <FEATURES>` | The features of the package to build with, separated by commas. | The default features. |
 | `--all-features` | Build with every feature of the package. | Off. |
 | `--no-default-features` | Build without the default features of the package. | Off. |
 | `--seed <N>` | The seed of the random campaign, for the baseline and every mutant. | `1869767531` |
 | `--out <DIR>` | Where the report goes. | `target/orckales/<package>` |
-| `-j`, `--jobs <N>` | How many mutants cargo-mutants tests at a time. With more than 1, each job compiles the dependencies for itself. | 1 |
+| `-j`, `--jobs <N>` | How many mutants cargo-mutants tests at a time. With more than 1, each job compiles the dependencies for itself. Authored mutants always run one at a time. | 1 |
 | `--timeout <SECONDS>` | The seconds the tests of one mutant may run. | 5 times the baseline, and at least 20. |
 | `--deny-gaps` | Exit with 1 when the run completes with gaps. Use it in CI. | Off. |
 
 ## What it does
 
-1. It builds the tests of the package. A build failure refuses the run.
-2. It runs the baseline: every test target of the package with no mutant active, with `ORCKALES_EVIDENCE=1` and the seed. Each property writes its law record and one record for each unit.
-3. It lists the mutants of the package with cargo-mutants, and it reads the source of the package to find the functions that owned code calls. It keeps the mutants that a property owns. It leaves out the mutants of probe-only code.
-4. It runs cargo-mutants once for each property that owns a mutant, with the same seed and with the baseline records. A run gives its mutants the test of that one property and no other test. A test of another oracle cannot decide how a mutant ends, and a test that does not end cannot hide the verdict of another owner. Every run builds in the directory `build`, so the dependencies compile once.
-5. It classifies each mutant, writes `results.json` and `summary.md`, and prints the result.
+1. It takes the lock of the output directory. While a run has the lock, a second run with the same output directory is refused.
+2. It restores the source file of a run that was killed while an authored mutant was in the file, when the output directory holds the journal of such a run.
+3. It reads the authored mutants of `--mutants`. A file that is not an authored mutant refuses the run.
+4. It builds the tests of the package. A build failure refuses the run.
+5. It runs the baseline: every test target of the package with no mutant active, with `ORCKALES_EVIDENCE=1` and the seed. Each property writes its law record and one record for each unit.
+6. It lists the mutants of the package with cargo-mutants, and it reads the source of the package to find the functions that owned code calls. It keeps the mutants that a property owns. It leaves out the mutants of probe-only code. It finds the place and the owners of each authored mutant.
+7. It runs cargo-mutants once for each property that owns a mutant, with the same seed and with the baseline records. A run gives its mutants the test of that one property and no other test. A test of another oracle cannot decide how a mutant ends, and a test that does not end cannot hide the verdict of another owner. Every run builds in the directory `build`, so the dependencies compile once.
+8. It applies each authored mutant in place in the package, one at a time, runs the test of each of its owners, and restores the source file.
+9. It classifies each mutant, writes `results.json` and `summary.md`, and prints the result.
 
 ## Ownership
 
@@ -56,20 +64,73 @@ The check reads the source and knows no types. It does not follow a method call 
 - **`mutants::skip`.** cargo-mutants makes no mutant of code under this attribute. On owned code the attribute is a gap of class `excluded`, because the check judged nothing there.
 - **`.cargo/mutants.toml`.** The check does not read it. A file there cannot take a mutant out of the check.
 
+## Authored mutants
+
+A mutant of cargo-mutants is a small edit, such as a replaced function body or a changed operator. cargo-mutants does not delete a call, change the order of two statements, or write a plausible wrong implementation. An authored mutant is such a change, written as a patch by a person or an agent. Someone other than the author of the oracle writes the most useful ones. Each mutant names its author, and the report shows the name.
+
+`--mutants <DIR>` names a directory. Each `*.json` file in it is one authored mutant: a JSON object with these six text fields and no other field. No field is empty.
+
+```json
+{
+  "id": "forget-the-cap",
+  "source": "src/fare.rs",
+  "find": "cents.min(CAP)",
+  "replace": "cents",
+  "intent": "a ride costs more than the cap",
+  "author": "the review of 2026-12-08"
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The name of the mutant: letters, digits, `-`, and `_`. The check calls the mutant `authored:<id>`. No two files have the same id. |
+| `source` | The file to change, relative to the package. A path that leaves the package is refused. |
+| `find` | Text that occurs exactly once in `source`. It can have line breaks. |
+| `replace` | The wrong code that takes the place of `find`. It is not the same text as `find`. |
+| `intent` | What the mutant gets wrong, on one line. The output lines show it as the change of the mutant. |
+| `author` | Who wrote the mutant, on one line. `results.json` and `summary.md` show it. |
+
+The place of an authored mutant is the one occurrence of `find`. Its owners are the owners of the function at that place, by the rules of "Ownership". With no owner the mutant is unowned, and a `note unowned` line names it. When every owner fails in the baseline, it is `blocked`. With `--source`, only the authored mutants of the named files run.
+
+cargo-mutants cannot apply a patch, so the check applies each authored mutant itself, after the runs of cargo-mutants:
+
+1. It writes the original content of the source file to `journal.json` in the output directory. Then it writes the file with `replace` in the place of `find`.
+2. It builds the tests of the package with the cargo command of the baseline, in the target directory of the package, not in `build`.
+3. It runs the test of each owner in a run of its own, with the evidence environment, the seed, and the time limit of the runs of cargo-mutants. The time limit is for each test run, not for the build. After the limit, the check kills the test and its child processes.
+4. It writes the original content back to the file and removes the journal. Then it gives the mutant its class from the records of all owners, as it does for a mutant of cargo-mutants.
+
+The source file gets its content back on every way out of the run: its normal end, an error, SIGINT, SIGTERM, a reader of the output that went away, and a failure of the check itself. A run that the system killed cannot restore the file. The journal stays, and the next run with the same output directory restores the file first and prints a `note restored` line. The restored file has a new modification time, so cargo builds it again.
+
+While a run with `--mutants` runs, a source file of the package can hold a mutant. Do not build, test, or edit the package until the `done` line, and do not start a second gap check on it.
+
+An authored mutant that cannot run has the class `does-not-apply`, which is a gap. An authored mutant that does not build is an error of its author, so it is not `unviable`.
+
+| Cause | Correction |
+| --- | --- |
+| `source` is not a text file of the package. | Name a file of the package, relative to the package. |
+| `find` does not occur in `source`, or it occurs more than once. | Update `find` so that it occurs exactly once. |
+| The tests of the package do not build with the mutant. | Correct `replace`. The build errors are in `authored/<id>/build.log`. |
+
+## Partial runs
+
+`--only`, `--source`, and `--property` restrict a run to a part of the package. Such a run is partial, and its counts are not the result of the package. Four places say so: the `config` line ends with `, partial (<flags>)`, the `summary` line has ` (partial)`, `results.json` has `"partial": true`, and `summary.md` starts with a "Partial run" entry. Finish with a run without the three flags.
+
+`--only` names the mutants to run again, by id: `m` and 8 hex digits, `x` and 8 hex digits, or `authored:<id>`. An authored mutant needs `--mutants` too. An id that is no owned mutant of the selected files refuses the run. The baseline still runs every property. A run with `--only` reports the named mutants only: it prints no `note unowned` line and no note on probe-only code, and its report lists no unowned mutant.
+
 ## Output lines
 
 Every line starts with `orckales: <kind>`. The lines of one failing unit are indented under their `baseline fail` line.
 
 | Kind | When | Text |
 | --- | --- | --- |
-| `config` | First. | `package <name>, seed <n>, out <dir>` |
+| `config` | First. | `package <name>, seed <n>, out <dir>`, then `, partial (<flags>)` when `--only`, `--source`, or `--property` restricts the run |
 | `baseline` | Once for each oracle file, then once for all. | `pass <file>: <n> properties, <u> units`, or `fail <file>: <k> of <n> properties fail`, then `all <n> oracle files pass` or `<k> of <n> oracle files failed (provisional)` |
-| `note` | Before the mutants run. | `unowned <place> L<line> <change>`, an `owns` path that no mutant is in, or `<n> mutants of probe-only code are left out` |
+| `note` | Before the mutants run. | `restored <file> from the journal of a run that did not end`, `unowned <place> L<line> <change>`, an `owns` path that no mutant is in, or `<n> mutants of probe-only code are left out` |
 | `excluded` | Before the mutants run. | `<place> L<line> <id> mutants::skip` for an attribute that hides owned code. |
 | `blocked` | Before the mutants run. | `<place> L<line> <id> <change>` for a mutant whose owners all fail in the baseline. |
-| `progress` | After each mutant. | `<done>/<total> <class> <id> <change>` |
+| `progress` | After each mutant. | `<done>/<total> <class> <id> <change>`. The mutants of cargo-mutants and the authored mutants count in one total, and the authored mutants come last. |
 | `busy` | Every 30 seconds without a result. | `<done>/<total> mutants after <s>s, with the test of <property>` |
-| `summary` | After the last mutant. | `<n> mutants in owned code: <k> killed, <g> gaps, <u> unviable; <w> unowned`, then ` (provisional)` when an oracle file failed in the baseline |
+| `summary` | After the last mutant. | `<n> mutants in owned code: <k> killed, <g> gaps, <u> unviable; <w> unowned`, then ` (partial)` for a partial run, then ` (provisional)` when an oracle file failed in the baseline |
 | `legend` | Once for each class of gap that is present. | `<class>: <what it is and what to do>` |
 | `function` | Before the gaps of one place. | `<file>#<function>` |
 | `gap` | Once for each gap. | `<class> L<line> <id> <change>` |
@@ -81,6 +142,8 @@ The under-lines of a failing baseline unit are `failing: <property> | <unit>`, `
 
 A `<place>` is `<file>#<function>`, with the file relative to the package. An `<id>` is `m` and 8 hex digits, and it stays the same between runs while the mutant stays the same. The id of an `excluded` entry starts with `x`. Such an entry counts as one mutant in the totals.
 
+The `<id>` of an authored mutant is `authored:` and the `id` of its file, and its `<change>` is its `intent`. An authored mutant that has no place in its source has the line 0.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -89,8 +152,8 @@ A `<place>` is `<file>#<function>`, with the file relative to the package. An `<
 | 1 | The run completed with gaps, and `--deny-gaps` was given. |
 | 2 | Refused. The `refused` and `fix` lines say why and what to change. |
 | 3 | Error. A tool failed, and `error.log` has its output. |
-| 130, 143 | Stopped by SIGINT or SIGTERM. The check stops cargo-mutants and its children first. |
-| 141 | Stopped because the reader of the output went away, as in `cargo orckales gaps \| head`. The check stops at its next line, and it stops cargo-mutants and its children first. |
+| 130, 143 | Stopped by SIGINT or SIGTERM. The check stops its child processes first, and it restores a source file that holds an authored mutant. |
+| 141 | Stopped because the reader of the output went away, as in `cargo orckales gaps \| head`. The check stops at its next line. It stops its child processes first, and it restores a source file that holds an authored mutant. |
 
 ## Classes
 
@@ -99,7 +162,7 @@ A mutant has one class. Only `killed` and `unviable` are not gaps.
 | Class | What happened | What to do |
 | --- | --- | --- |
 | `killed` | A law rejected the mutant in a unit that replays: a fixed seed, a constructed history, a fixed history, or an enumerated history. | Nothing. |
-| `unviable` | The mutant did not compile. | Nothing. |
+| `unviable` | A mutant of cargo-mutants did not compile. | Nothing. |
 | `not-observed` | No observation changed, and no unit did more work. | Observe the value the code changes in the driver of its owner, and let a law compare it. Where the changed code gives the same result on every history, add a constructed history on which it gives a different one. |
 | `not-judged` | An observation changed, and every check accepted it. | Make a law of the owner reject the changed observation. |
 | `extra-work` | No observation changed, and a unit did more work. The mutant lost a shortcut. | Declare `work: Some(<ratio>)` on the owner. The message gives a ratio between the two work counts. |
@@ -109,8 +172,9 @@ A mutant has one class. Only `killed` and `unviable` are not gaps.
 | `timeout` | The owner tests did not end in time. | Bound their run, and let a law reject a run that does not end. |
 | `blocked` | Every owner fails with no mutant active, so nothing judged the mutant. | Make the owner pass, then check again. |
 | `excluded` | A `mutants::skip` attribute hides owned code from cargo-mutants, so no mutant of it was judged. | Remove the attribute. |
+| `does-not-apply` | An authored mutant has no place in its source, or the package does not build with it, so nothing judged it. | Correct the file of the mutant. The message says which field. |
 
-The check tests for the classes in this order: a law verdict on a route that replays, a law verdict in the random campaign, a timeout, a crash, a framework failure, a changed trace, more work, and then `not-observed`.
+For a mutant that ran, the check tests for the classes in this order: a law verdict on a route that replays, a law verdict in the random campaign, a timeout, a crash, a framework failure, a changed trace, more work, and then `not-observed`.
 
 A crash is a gap and not a kill. A panic says that production stopped. It does not say which promise the mutant broke, and a later change to the panic would go unseen.
 
@@ -138,12 +202,15 @@ The output directory holds these files. A new run removes the files of the run b
 
 | File | Content |
 | --- | --- |
-| `summary.md` | The totals, each gap under its place with its owners and its message, the count of mutants each law rejected first, the killed mutants, and the unowned mutants. Read this file first. |
-| `results.json` | The same result as data: `protocol`, `package`, `seed`, `provisional`, `counts`, `properties`, `mutants`, and `unowned`. Each mutant has `id`, `name`, `file`, `line`, `function`, `change`, `owners`, `class`, `rejections`, and `message`. |
+| `summary.md` | The totals, the note of a partial run, each gap under its place with its owners and its message, the count of mutants each law rejected first, the authored mutants with their authors, the killed mutants, and the unowned mutants. Read this file first. |
+| `results.json` | The same result as data: `protocol`, `package`, `seed`, `provisional`, `partial`, `counts`, `properties`, `mutants`, and `unowned`. Each mutant has `id`, `name`, `file`, `line`, `function`, `change`, `owners`, `class`, `rejections`, and `message`. An authored mutant has `author` too. |
 | `baseline.jsonl` | The evidence records of the baseline, one JSON object on each line. |
 | `baseline.log` | The output of the baseline tests. |
 | `mutants/<n>/` | One directory for each property that owns a mutant, in the order of the property ids: `cargo-mutants.log` with the output of cargo-mutants, and `mutants.out/` with one log for each mutant. |
-| `build/` | The build directory of the mutants. A new run keeps it, so the dependencies do not compile again. |
+| `authored/<id>/` | One directory for each authored mutant that has a place: `build.log` with the build of the package with the mutant, and `test-<n>.log` with the test of its owner number `<n>`. |
+| `journal.json` | The path and the original content of the source file that holds an authored mutant. The file is there only while a mutant is in the source. |
+| `lock` | The file that the run locks. It stays after the run, and it holds nothing. |
+| `build/` | The build directory of the mutants of cargo-mutants. A new run keeps it, so the dependencies do not compile again. |
 | `copy-check.log`, `copy-check/` | The check of the unchanged copy, which runs only when no mutant built. |
 | `error.log` | The output of the tool that failed, after exit code 3. |
 
@@ -153,7 +220,7 @@ The output directory holds these files. A new run removes the files of the run b
 2. Read the `baseline` lines. Correct a failing baseline before you read the gaps.
 3. For each `gap` line, open `summary.md` at the place of the gap. The message names the owner and the action.
 4. Read the table "First law to reject, by law". A law that rejects no mutant is not in it. Such a law may repeat another law, or its histories may not reach the code.
-5. Change the oracle or the code, and run the check again with `--source <file>` for a short run.
+5. Change the oracle or the code, and run the check again with `--only <id>` or `--source <file>` for a short run. Such a run is partial: run the check without them before you report the result of the package.
 
 Run `cargo orckales docs mutant-gap-search` for the method that closes gaps.
 
@@ -169,6 +236,14 @@ Run `cargo orckales docs mutant-gap-search` for the method that closes gaps.
 | `--source names <file>, which is not a file of package <name>` | Write the path relative to the package. |
 | `property "<id>" owns <file>, which is not a file of package <name>` | Write the path relative to the package. |
 | `the workspace has more than one package` | Name the package with `-p`. |
+| `another gap check runs with the output directory <dir>` | Wait for that run to end, or give this run a directory of its own with `--out`. |
+| `--mutants names <dir>, which is not a directory to read`, or ``which holds no `*.json` file`` | Give the directory that holds the authored mutants, one `*.json` file for each. |
+| `<file> is not an authored mutant: <reason>` | Write the file as one JSON object with the six text fields, none empty, and no other field. The reason names the field. |
+| ``<file>: the id "<id>" has a character other than a letter, a digit, `-`, and `_` `` | Write the id with those characters only. |
+| `<file> and <file> both have the id "<id>"` | Give each authored mutant an id of its own. |
+| ``<file>: `find` and `replace` are the same text, so the mutant changes nothing`` | Write in `replace` the wrong code that takes the place of `find`. |
+| ``<file>: `source` is <path>, which leaves package <name>`` | Write the path relative to the package. |
+| `--only names "<id>", which is no owned mutant of the selected files` | Name an id that a `gap` line or `results.json` prints. An authored mutant needs `--mutants` too. An unowned mutant and a mutant of a file that `--source` leaves out have no result to run again. |
 | An evidence protocol mismatch | Use the same release of `orckales-core` and `cargo-orckales`. |
 
 ## Errors
@@ -178,3 +253,5 @@ Run `cargo orckales docs mutant-gap-search` for the method that closes gaps.
 | `no mutant was tested: the package does not build in the copy that cargo-mutants makes of it` | cargo-mutants builds each mutant in a copy of the package, or of its workspace. Every mutant failed to build, and the copy fails to build with no mutant too. `error.log` has the build error. | Keep every file that the build reads inside the package or its workspace. A relative `path` in `[dev-dependencies]` that leaves that tree is one known cause: cargo-mutants 27 keeps such a path in `[dependencies]` only. Depend by `git`, or move the entry to `[dependencies]`. A file outside the tree that `include_str!` reads is another. |
 | `cargo-mutants ended with <status> and <n> of <total> mutants without a result` | cargo-mutants stopped early. | Read `error.log`, which has its output. |
 | `cargo-mutants cannot list the mutants` | `cargo mutants --list` failed. | Read `error.log`. |
+| `cannot restore <file>; the journal <journal> holds its content, and the next run restores it` | The check could not write the source file back after an authored mutant. | Make the file writable, then run the check again with the same `--out`. Do not commit the file before that. |
+| `cannot restore a file from the journal <journal>` | A run that did not end left a journal, and this run could not read it or write its file. | Write the `content` of the journal to its `file`, then remove the journal. |

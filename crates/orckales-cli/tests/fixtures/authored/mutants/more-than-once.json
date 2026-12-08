@@ -1,0 +1,8 @@
+{
+  "id": "more-than-once",
+  "source": "src/fare.rs",
+  "find": "stops",
+  "replace": "rides",
+  "intent": "a text that the source holds more than once",
+  "author": "the tests of cargo-orckales"
+}

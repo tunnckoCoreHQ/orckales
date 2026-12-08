@@ -12,7 +12,7 @@ Orckales has two halves that run in different processes. The library runs oracle
 
 A user writes an oracle file with `orckales-core` and declares each property with `oracle_property!`, which expands to one `#[test]`. `cargo test` runs the property as units and fails with the law, the minimal counterexample, and a replay command.
 
-`cargo orckales gaps` runs the same tests once with no mutant active, then lets cargo-mutants change the production code one mutant at a time, with the same seed. For each mutant it reads which units failed and why, and it gives the mutant a class.
+`cargo orckales gaps` runs the same tests once with no mutant active, then lets cargo-mutants change the production code one mutant at a time, with the same seed. For each mutant it reads which units failed and why, and it gives the mutant a class. With `--mutants`, it then applies each authored mutant to its source file in the package, one at a time, runs the tests of the owners itself, and restores the file.
 
 ## Component Map
 
@@ -22,7 +22,7 @@ A user writes an oracle file with `orckales-core` and declares each property wit
 | Runtime | `crates/orckales-core/src/run.rs` | Runs a property as units and renders failures |
 | Ambient counters | `crates/orckales-core/src/ambient.rs` | Work counts and state probes that production code reports |
 | Evidence | `crates/orckales-core/src/evidence.rs` | The records of a run, as JSON lines |
-| Gap check | `crates/orckales-cli/src/gaps/` | Baseline, mutant selection, the cargo-mutants run, classes, the report |
+| Gap check | `crates/orckales-cli/src/gaps/` | Baseline, mutant selection, the cargo-mutants run, the authored mutants, classes, the report |
 | Skills | `crates/orckales-cli/src/skill.rs` | Prints the skills built into the binary, and writes pointers to them |
 | Reference documents | `crates/orckales-cli/src/docs.rs` | Lists and prints the reference documents built into the binary |
 | Lint runner | `crates/orckales-cli/src/lint.rs` | Starts `cargo dylint` with the oracle lints |
@@ -53,15 +53,32 @@ For one history, the runtime opens the ambient window, calls `driver`, closes th
 ```
 cargo orckales gaps                              crates/orckales-cli/src/gaps/mod.rs
   → Workspace::locate      cargo metadata        workspace.rs
+  → prepare_out            the file lock on <out>/lock, then the files of the run before are removed
+  → journal::recover       restores the source file that a killed run left with an authored mutant in it
+  → authored::load         --mutants: one authored mutant from each `*.json` file
   → baseline::run          cargo test --tests, ORCKALES_EVIDENCE=1, PROPTEST_RNG_SEED=<seed>
       ← evidence lines on stderr → baseline.jsonl
   → subjects::collect      cargo mutants --list --json, matched with `owns`
+                           the place and the owners of each authored mutant, then --only
   → campaign::run          one `cargo mutants` for each set of owners: --re <its mutants> -- --exact <its tests>
                            with ORCKALES_BASELINE=<baseline.jsonl>
       ← mutants/<n>/mutants.out/outcomes.json and one log for each mutant, read as they appear
+  → authored::run          for each authored mutant: journal, patch in place, cargo test --no-run,
+                           cargo test -- --exact <test> for each owner, restore
+      ← authored/<id>/build.log and test-<n>.log
   → classify               one class for each mutant
   → report::finish         results.json, summary.md, the summary and gap lines
 ```
+
+### An authored mutant in place
+
+cargo-mutants builds its mutants in a copy of the package. The check applies an authored mutant to the package itself, so the source file is wrong while the mutant runs. Three parts keep that safe:
+
+- `journal::Applied` writes `<out>/journal.json` with the path and the original content before it changes the file. It writes the content back when `restore` is called, and when it is dropped: an error, a signal, a reader that went away, and a panic all leave through its `Drop`.
+- `journal::recover` runs at the start of every run. A journal that it finds is from a run that the system killed, and it restores that file first.
+- The file lock on `<out>/lock` keeps a second run from the same output directory, and so from the same journal. The kernel releases the lock when the process ends.
+
+The build and the tests of an authored mutant use `Run::cargo_test`, the command of the baseline, in the target directory of the workspace. The restore is a plain write, so the file gets a new modification time and cargo builds it again.
 
 ### Evidence
 
@@ -96,7 +113,7 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 
 - **What**: what the gap check concludes about one mutant.
 - **Where**: `crates/orckales-cli/src/gaps/classify.rs`
-- **Used by**: `campaign.rs` and `report.rs`.
+- **Used by**: `campaign.rs`, `authored.rs`, and `report.rs`.
 - **Why it matters**: only `killed` and `unviable` are not gaps. The order of the tests in `gap` decides the class when more than one applies.
 
 ## External Dependencies
@@ -123,3 +140,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-08: The reference documents have their own command, by ADR-0007
 - 2026-12-08: A hand-written `Sequence` that breaks a precondition fails its history as a framework error
 - 2026-12-08: `ORCKALES_RUNS_MULTIPLIER` multiplies the run budget of the random campaign
+- 2026-12-08: The gap check runs authored mutants in place, with a journal and a lock on the output directory

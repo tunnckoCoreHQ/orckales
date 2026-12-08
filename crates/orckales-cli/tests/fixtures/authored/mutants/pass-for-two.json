@@ -1,0 +1,8 @@
+{
+  "id": "pass-for-two",
+  "source": "src/pass.rs",
+  "find": "days * CAP * 3",
+  "replace": "days * CAP * 2",
+  "intent": "a day of a pass costs two rides",
+  "author": "the tests of cargo-orckales"
+}

@@ -18,9 +18,9 @@ Keep the model, the driver, and the check of the oracle file out of the design b
 
 ## The two sources of a mutant
 
-The gap check (`cargo orckales gaps`) runs the mutants that cargo-mutants makes, judges each one, and gives it a class. For the classes and the report, run `cargo orckales docs gaps`. A mutant of cargo-mutants is a small edit, such as a replaced function body or a changed operator. cargo-mutants does not delete a single call, and it does not change the order of two statements, so design those edits by hand.
+The gap check (`cargo orckales gaps`) runs the mutants that cargo-mutants makes, judges each one, and gives it a class. For the classes and the report, run `cargo orckales docs gaps`. A mutant of cargo-mutants is a small edit, such as a replaced function body or a changed operator. cargo-mutants does not delete a single call, and it does not change the order of two statements, so design those edits yourself.
 
-A hand mutant is an edit that you design and apply yourself. The gap check does not run it and gives it no class, and no work bound applies to it. Steps 1 and 2 are for hand mutants. Step 3 is for every survivor, from either source.
+An authored mutant is an edit that you design and write as a file. The gap check applies it with `--mutants <dir>`, judges it as it judges a mutant of cargo-mutants, and gives it a class. The work bound applies to it. Steps 1 and 2 are for authored mutants. Step 3 is for every survivor, from either source.
 
 ## Operation
 
@@ -31,15 +31,15 @@ A hand mutant is an edit that you design and apply yourself. The gap check does 
    - Spread the candidates across the affected files and boundaries. Easy places for an edit must not get most of them.
    - Design candidates at boundaries that a designer may miss, such as wrappers, lazy initialization, and caches.
    - If you read the model or the check before you draft, label the design as self-generated.
-2. **Make each edit replayable.**
-   - Record each hand mutant: an id, the source file, the exact text before and after the edit, the intent, and the author. Record the commit that the edit applies to.
+2. **Write each edit as an authored mutant.**
+   - Write one JSON file for each edit, all in one directory: an `id`, the `source` file, the exact text to `find` and the text to `replace` it with, the `intent`, and the `author`. `cargo orckales docs gaps` has the format. Record the commit that the edits apply to.
    - Change one decision in each mutant. The kill of a compound mutant does not say which part the check rejected.
-   - Run each property that owns the code on unchanged production first, with `cargo test -p <package> -- --exact <test name> --nocapture`. Keep the unit lines. Then apply the edit, and run the same command.
-   - Read the outcome from the `failing:` and `failure:` lines of the report. A kill is `failure: law "<name>"` in a unit whose route is not `random seed`. When only the unit `random seed` fails, keep its counterexample as a fixed history, and run again.
-   - Record every other outcome as what it was, never as a kill: a build failure, `a driver crash`, `a model crash`, `a reach failure`, `a calibration failure`, `a framework error`, a run that does not end, or survival.
-   - For a mutant that only does more work, compare the `work` numbers of the unit lines of the two runs. A larger number with the same result is the missing work bound of step 3.
-   - Restore the code exactly, and show with `git status` that no edit of yours stays in production. A mutant that failed in the random campaign added a line to the regressions file next to the oracle file. Remove that line.
-3. **Interrogate every survivor.** A survivor is a gap. For a mutant of the gap check, its class makes the first cut:
+   - Run `cargo orckales gaps --mutants <dir>`. The check applies each mutant to the source file, runs the test of each owner, restores the file, and gives the mutant a class. Do not build, test, or edit the package while it runs.
+   - Record the class of each mutant, never only "killed". For `random-only-kill`, keep the counterexample as a fixed history, and run again.
+   - Correct a `does-not-apply` mutant as its message says: the check did not run it. A mutant with a `note unowned` line is in code that no property owns, so nothing judged it.
+   - Run one mutant again with `--only authored:<id>`. Such a run is partial, so finish with a run without `--only`.
+   - After the `done` line, show with `git status` that no edit stays in production.
+3. **Interrogate every survivor.** A survivor is a gap. Its class makes the first cut:
 
    | Class | What the gap check saw | What it can show |
    | --- | --- | --- |
@@ -65,17 +65,17 @@ A hand mutant is an edit that you design and apply yourself. The gap check does 
    - Extend the oracle with the missing history, observation, law, or work bound.
    - Show that the extension rejects the motivating mutant and a nearby plausible wrong design, and still accepts every allowed alternative.
    - For a defect in unchanged production, show RED before the repair of production.
-   - Then run the gap check again. For a hand mutant, apply the edit again, and show the kill.
+   - Then run the gap check again, with `--mutants` for an authored mutant, and show the kill.
 
 **Return.** For each chosen mutant:
 
-- Its commit and its exact edit, or its id in the report of the gap check.
+- Its id in the report of the gap check. For an authored mutant, also its file and the commit that it applies to.
 - The observed outcome, in the categories of ORC-006 (`cargo orckales docs checklist`).
 - The item of step 3 that it showed, with the distinguishing history.
 
 Keep raw logs with the task unless the task asks to publish them.
 
-**Control.** Public observations decide claims about the product. Check that each probe reaches the path and the premise that it names. A green suite does not prove that no gap exists. The gap check measures no coverage, so `not-observed` does not say whether a history reached the mutated decision. To find out, put a `panic!` at the decision as a hand mutant. If a unit fails, a history reaches the decision. If every unit passes, and the driver records no panic as an observation, no history of that run reaches it.
+**Control.** Public observations decide claims about the product. Check that each probe reaches the path and the premise that it names. A green suite does not prove that no gap exists. The gap check measures no coverage, so `not-observed` does not say whether a history reached the mutated decision. To find out, put a `panic!` at the decision as an authored mutant. If a unit fails or a trace changes, a history reaches the decision. If the class is `not-observed`, no history of that run reaches it.
 
 **Distortion.**
 

@@ -74,18 +74,80 @@ struct Pending {
     records: Vec<Record>,
 }
 
-struct Progress {
-    judged: Vec<Judged>,
+/// The mutants that have a class so far, of all that the run judges: the
+/// mutants of cargo-mutants and the authored mutants count in one total.
+pub struct Progress {
+    pub judged: Vec<Judged>,
     total: usize,
     started: Instant,
     last_line: Instant,
 }
 
+impl Progress {
+    pub fn new(total: usize) -> Self {
+        Self {
+            judged: Vec::new(),
+            total,
+            started: Instant::now(),
+            last_line: Instant::now(),
+        }
+    }
+
+    /// Keeps the class of one mutant and says its `progress` line.
+    pub fn push(&mut self, one: Judged) {
+        self.last_line = Instant::now();
+        say(
+            "progress",
+            format!(
+                "{}/{} {} {} {}",
+                self.judged.len() + 1,
+                self.total,
+                one.class.name(),
+                one.mutant.id,
+                one.mutant.change
+            ),
+        );
+
+        self.judged.push(one);
+    }
+
+    /// Says a `busy` line when no line came for a while. `owner` is the
+    /// property whose test runs.
+    pub fn busy(&mut self, owner: &str) {
+        if self.last_line.elapsed() < BUSY_EVERY {
+            return;
+        }
+
+        self.last_line = Instant::now();
+        say(
+            "busy",
+            format!(
+                "{}/{} mutants after {}s, with the test of `{owner}`",
+                self.judged.len(),
+                self.total,
+                self.started.elapsed().as_secs()
+            ),
+        );
+    }
+}
+
+/// The seconds that the test of one owner may run under a mutant.
+pub fn time_limit(run: &Run<'_>, baseline: &Baseline) -> u64 {
+    run.args
+        .timeout
+        .unwrap_or((baseline.seconds * TIMEOUT_FACTOR).max(MINIMUM_TIMEOUT))
+}
+
 /// Runs every mutant of `mutants` against the test of each of its owners,
 /// with the seed of the baseline, and says how each one ends.
-pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Mutant>) -> Result<Vec<Judged>, Stop> {
+pub fn run(
+    run: &Run<'_>,
+    baseline: &Baseline,
+    mutants: Vec<Mutant>,
+    progress: &mut Progress,
+) -> Result<(), Stop> {
     if mutants.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
 
     let judges = |owner: &str| baseline.judging(owner).next().is_some();
@@ -107,12 +169,6 @@ pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Mutant>) -> Result<V
         })
         .collect();
 
-    let mut progress = Progress {
-        judged: Vec::new(),
-        total: mutants.len(),
-        started: Instant::now(),
-        last_line: Instant::now(),
-    };
     let mut pending: BTreeMap<String, Pending> = mutants
         .iter()
         .map(|mutant| {
@@ -137,22 +193,15 @@ pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Mutant>) -> Result<V
             )
         })?;
 
-        run_group(
-            run,
-            baseline,
-            group,
-            &directory,
-            &mut pending,
-            &mut progress,
-        )?;
+        run_group(run, baseline, group, &directory, &mut pending, progress)?;
     }
 
-    let judged = progress.judged;
+    let judged = &progress.judged;
     if judged.iter().all(|one| one.class == Class::Unviable) {
         require_copy_builds(run, &judged[0].mutant)?;
     }
 
-    Ok(judged)
+    Ok(())
 }
 
 fn run_group(
@@ -183,34 +232,9 @@ fn run_group(
             }
 
             let one = pending.remove(&finished.name).expect("it waits");
-            let one = classify(one.mutant, one.ending, &one.records, baseline);
-            progress.last_line = Instant::now();
-            say(
-                "progress",
-                format!(
-                    "{}/{} {} {} {}",
-                    progress.judged.len() + 1,
-                    progress.total,
-                    one.class.name(),
-                    one.mutant.id,
-                    one.mutant.change
-                ),
-            );
-            progress.judged.push(one);
+            progress.push(classify(one.mutant, one.ending, &one.records, baseline));
         }
-        if progress.last_line.elapsed() >= BUSY_EVERY {
-            progress.last_line = Instant::now();
-            say(
-                "busy",
-                format!(
-                    "{}/{} mutants after {}s, with the test of `{}`",
-                    progress.judged.len(),
-                    progress.total,
-                    progress.started.elapsed().as_secs(),
-                    group.owner
-                ),
-            );
-        }
+        progress.busy(group.owner);
 
         let Some(status) = status else {
             continue;
@@ -259,15 +283,10 @@ fn require_copy_builds(run: &Run<'_>, mutant: &Mutant) -> Result<(), Stop> {
 }
 
 fn command(run: &Run<'_>, baseline: &Baseline, group: &Group<'_>, directory: &Path) -> Command {
-    let timeout = run
-        .args
-        .timeout
-        .unwrap_or((baseline.seconds * TIMEOUT_FACTOR).max(MINIMUM_TIMEOUT));
-
     let mut command = run.cargo_mutants();
     command
         .arg("--baseline=skip")
-        .arg(format!("--timeout={timeout}"))
+        .arg(format!("--timeout={}", time_limit(run, baseline)))
         .arg("--output")
         .arg(directory);
     if let Some(jobs) = run.args.jobs {

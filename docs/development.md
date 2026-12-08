@@ -32,6 +32,8 @@ The gap check and its tests run on Unix only. They use process groups and signal
 
 The weak fixture at `crates/orckales-cli/tests/fixtures/weak` has one weakness for each class of gap that `crates/orckales-cli/tests/gaps.rs` asserts. Its `label_text` property fails on purpose, so `cargo test` inside the fixture fails. The fixture at `crates/orckales-cli/tests/fixtures/outside` reads a file outside its own directory, so it does not build in the copy that cargo-mutants makes, and the gap check must end with an error there.
 
+The fixture at `crates/orckales-cli/tests/fixtures/authored` has the authored mutants of the tests in its `mutants` directory, one for each way an authored mutant can end. The gap check applies them to the source files of the fixture in place, so the tests on that fixture run one at a time, behind the lock `AUTHORED_FIXTURE` in `gaps.rs`. Its `pass-price` property fails on purpose. After `cargo test`, `git status` must show no change in the fixture.
+
 A fixture names `orckales-core` by path in `[dependencies]` only. cargo-mutants 27 does not correct a relative path in `[dev-dependencies]` that leaves the package, and then no mutant builds.
 
 To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` file that the failure names over `crates/orckales-lints/ui/<name>.stderr`.
@@ -52,3 +54,4 @@ To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` 
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: The reference documents are listed in `docs.rs`, and the test of `document.rs` checks the commands that a document names
+- 2026-12-08: Added the `authored` fixture

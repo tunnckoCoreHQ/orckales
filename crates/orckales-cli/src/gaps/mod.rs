@@ -1,9 +1,11 @@
 //! The gap check: which owned production code can change with no law
 //! rejecting the change.
 
+mod authored;
 mod baseline;
 mod campaign;
 mod classify;
+mod journal;
 pub mod process;
 pub mod protocol;
 mod report;
@@ -11,9 +13,11 @@ mod source;
 mod subjects;
 mod workspace;
 
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use self::campaign::Progress;
 use self::process::Signals;
 use self::protocol::{EXIT_ERROR, EXIT_GAPS, EXIT_REFUSED, Stop, exit, say};
 use self::workspace::Workspace;
@@ -24,16 +28,19 @@ const DEFAULT_SEED: u64 = 0x6f72_636b;
 
 /// What a run leaves in its output directory. A new run removes them first.
 /// The directory `build` stays: it holds the compiled dependencies, which
-/// the next run uses again.
-const OUTPUT_FILES: [&str; 6] = [
+/// the next run uses again. The journal stays until the new run has restored
+/// its file, and the lock stays for the run that holds it.
+const OUTPUT_FILES: [&str; 7] = [
     "results.json",
     "summary.md",
     "error.log",
     "baseline.log",
     "baseline.jsonl",
     "copy-check.log",
+    journal::DRAFT,
 ];
-const OUTPUT_DIRECTORIES: [&str; 2] = ["mutants", "copy-check"];
+const OUTPUT_DIRECTORIES: [&str; 3] = ["mutants", "authored", "copy-check"];
+const LOCK: &str = "lock";
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -53,6 +60,15 @@ pub struct Args {
     /// A property to check with, by id. Default: every property
     #[arg(long = "property", value_name = "ID")]
     pub properties: Vec<String>,
+
+    /// A directory of authored mutants, one JSON file for each
+    #[arg(long, value_name = "DIR")]
+    pub mutants: Option<PathBuf>,
+
+    /// A mutant to run again, by its id, separated by commas. Default: every
+    /// mutant
+    #[arg(long = "only", value_name = "ID", value_delimiter = ',')]
+    pub only: Vec<String>,
 
     /// The features of the package to build with, separated by commas
     #[arg(short = 'F', long, value_name = "FEATURES")]
@@ -105,6 +121,23 @@ impl Args {
 
         flags
     }
+
+    /// The flags of this run that restrict it to a part of the package. A
+    /// run with one of them is partial: its counts are not the result of
+    /// the package.
+    pub fn restrictions(&self) -> Vec<&'static str> {
+        let flags = [
+            ("--only", !self.only.is_empty()),
+            ("--source", !self.sources.is_empty()),
+            ("--property", !self.properties.is_empty()),
+        ];
+
+        flags
+            .into_iter()
+            .filter(|(_, given)| *given)
+            .map(|(flag, _)| flag)
+            .collect()
+    }
 }
 
 /// What every step of one run works with.
@@ -116,6 +149,18 @@ pub struct Run<'a> {
 }
 
 impl Run<'_> {
+    /// `cargo test` on the test targets of the package, with the features
+    /// of the run, in the target directory of the workspace. The baseline
+    /// and the authored mutants build and run with it.
+    pub fn cargo_test(&self) -> std::process::Command {
+        let mut command = self.workspace.cargo();
+        command
+            .args(["test", "-p", &self.workspace.package, "--tests"])
+            .args(self.args.features());
+
+        command
+    }
+
     /// `cargo mutants` on the package, with the features and the build
     /// directory of the run. It does not read `.cargo/mutants.toml`: a
     /// file there could take mutants out of the check.
@@ -202,21 +247,38 @@ fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
         out,
         signals,
     };
+    let partial = match args.restrictions().as_slice() {
+        [] => String::new(),
+        flags => format!(", partial ({})", flags.join(", ")),
+    };
     say(
         "config",
         format!(
-            "package {}, seed {}, out {}",
+            "package {}, seed {}, out {}{partial}",
             run.workspace.package,
             args.seed,
             run.out.display()
         ),
     );
+    if let Some(file) = journal::recover(&run.out)? {
+        say(
+            "note",
+            format!(
+                "restored {} from the journal of a run that did not end: an authored mutant was in it",
+                file.display()
+            ),
+        );
+    }
+    let authored = match &args.mutants {
+        Some(directory) => authored::load(directory, &run.workspace)?,
+        None => Vec::new(),
+    };
     require_cargo_mutants(&run.workspace)?;
 
     let baseline = baseline::run(&run)?;
     run.signals.check()?;
 
-    let subjects = subjects::collect(&run, &baseline)?;
+    let subjects = subjects::collect(&run, &baseline, &authored)?;
     for mutant in &subjects.unowned {
         say(
             "note",
@@ -262,14 +324,19 @@ fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
     }
     run.signals.check()?;
 
-    let mut judged = campaign::run(&run, &baseline, subjects.judged)?;
+    let mut progress = Progress::new(subjects.judged.len() + subjects.authored.len());
+    campaign::run(&run, &baseline, subjects.judged, &mut progress)?;
+    authored::run(&run, &baseline, subjects.authored, &mut progress)?;
+
+    let mut judged = progress.judged;
     judged.extend(subjects.blocked.into_iter().map(classify::blocked));
     judged.extend(subjects.excluded.into_iter().map(classify::excluded));
 
     report::finish(&run, &baseline, judged, &subjects.unowned)
 }
 
-/// The output directory, without the files of an earlier run.
+/// The output directory, locked for this run and without the files of an
+/// earlier run.
 fn prepare_out(args: &Args, workspace: &Workspace) -> Result<PathBuf, Stop> {
     let out = match &args.out {
         Some(out) => std::path::absolute(out).map_err(|error| {
@@ -285,6 +352,26 @@ fn prepare_out(args: &Args, workspace: &Workspace) -> Result<PathBuf, Stop> {
     };
 
     std::fs::create_dir_all(&out).map_err(|error| cannot(&out, error))?;
+    let lock = out.join(LOCK);
+    let held = File::create(&lock).map_err(|error| cannot(&lock, error))?;
+    match held.try_lock() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => {
+            return Err(Stop::refused(
+                format!(
+                    "another gap check runs with the output directory {}",
+                    out.display()
+                ),
+                "wait for that run to end, or give this run a directory of its own with --out",
+            ));
+        }
+        Err(TryLockError::Error(error)) => return Err(cannot(&lock, error)),
+    }
+    // The kernel holds the lock for as long as the file is open, and it
+    // releases the lock when the process ends, in any way. The file stays
+    // open to that end, so no run can leave a lock behind.
+    std::mem::forget(held);
+
     for file in OUTPUT_FILES {
         let path = out.join(file);
         if path.is_file() {
