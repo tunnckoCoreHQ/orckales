@@ -78,7 +78,6 @@ fn a_name_prints_that_skill() {
 fn a_name_that_no_skill_has_is_refused_with_the_names_that_exist() {
     let directory = tempfile::tempdir().unwrap();
 
-    // `gaps` is a reference document, which `cargo orckales docs` prints.
     for name in ["nothing", "gaps"] {
         let output = skill(&[name], directory.path());
 
@@ -147,8 +146,6 @@ fn json_with_a_name_prints_the_line_of_that_skill() {
     assert!(stdout(&unknown).is_empty());
 }
 
-/// The pipe has no reader before the first line, which is what the command
-/// meets in `cargo orckales skill --json | head -1` after the first line.
 #[cfg(unix)]
 #[test]
 fn a_reader_that_is_gone_ends_the_command_without_a_panic() {
@@ -163,7 +160,6 @@ fn a_reader_that_is_gone_ends_the_command_without_a_panic() {
         .output()
         .expect("the binary runs");
 
-    // 128 + SIGPIPE, as the gap check ends, and not the 101 of a panic.
     assert_eq!(output.status.code(), Some(141));
     assert_eq!(stderr(&output), "");
 }

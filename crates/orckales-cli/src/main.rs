@@ -1,6 +1,3 @@
-//! `cargo orckales`: the gap check, the lints, and the agent skills of
-//! Orckales.
-
 mod docs;
 mod document;
 mod gaps;

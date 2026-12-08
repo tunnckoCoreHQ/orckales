@@ -1,6 +1,3 @@
-//! `cargo orckales skill`: the agent skills of this release. They are part
-//! of the binary, so they match what it does.
-
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 

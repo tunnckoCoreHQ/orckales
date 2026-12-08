@@ -1,5 +1,3 @@
-//! `cargo orckales docs`, through the real binary.
-
 use std::process::{Command, Output};
 
 const REFERENCES: [&str; 13] = [
@@ -66,7 +64,6 @@ fn a_name_prints_that_reference_document() {
 
 #[test]
 fn a_name_that_no_reference_document_has_is_refused_with_the_names_that_exist() {
-    // `explore` is a skill, which `cargo orckales skill` prints.
     for name in ["nothing", "explore"] {
         let output = docs(&[name]);
 
