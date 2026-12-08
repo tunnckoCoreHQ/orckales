@@ -155,7 +155,7 @@ The output directory holds these files. A new run removes the files of the run b
 4. Read the table "First law to reject, by law". A law that rejects no mutant is not in it. Such a law may repeat another law, or its histories may not reach the code.
 5. Change the oracle or the code, and run the check again with `--source <file>` for a short run.
 
-Run `cargo orckales skill mutant-gap-search` for the method that closes gaps.
+Run `cargo orckales docs mutant-gap-search` for the method that closes gaps.
 
 ## Refusals
 

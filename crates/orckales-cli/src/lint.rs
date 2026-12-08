@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
+use crate::gaps::protocol::{EXIT_ERROR, EXIT_REFUSED, exit};
+
 /// The repository that holds the lints, and the tag of this release in it.
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const TAG: &str = concat!("v", env!("CARGO_PKG_VERSION"));
@@ -29,7 +31,7 @@ pub fn run(args: Args) -> ExitCode {
     if let Some(missing) = missing_tool() {
         eprintln!("orckales: {missing} is not installed");
         eprintln!("orckales: fix: run `cargo install --locked cargo-dylint dylint-link`");
-        return ExitCode::from(2);
+        return exit(EXIT_REFUSED);
     }
 
     match command(&args).status() {
@@ -37,7 +39,7 @@ pub fn run(args: Args) -> ExitCode {
         Ok(_) => ExitCode::from(1),
         Err(error) => {
             eprintln!("orckales: cannot run cargo dylint: {error}");
-            ExitCode::from(3)
+            exit(EXIT_ERROR)
         }
     }
 }

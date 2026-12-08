@@ -1,6 +1,6 @@
 # Mutant gap search
 
-This card is a reasoning aid for one uncertainty. Use it inside the task that the developer authorized. It adds no requirement, and it fixes no workflow. The checklist owns the requirements (`cargo orckales skill checklist`), the glossary owns the terms (`cargo orckales skill glossary`), and the table that chooses between the cards is at the end of `cargo orckales skill guide`.
+This card is a reasoning aid for one uncertainty. Use it inside the task that the developer authorized. It adds no requirement, and it fixes no workflow. The checklist owns the requirements (`cargo orckales docs checklist`), the glossary owns the terms (`cargo orckales docs glossary`), and the table that chooses between the cards is at the end of `cargo orckales docs guide`.
 
 Keep these apart: source statements, observed behavior, generated examples, hypotheses, and design judgments. An existing contract limits what you can call correct. A design proposal may challenge the contract, but only the authority for the task can change it, and a result of this card changes nothing in the contract. Record the question, the operation, the source pointers, the concrete witness, and the open part in the notes of the task. No finding is a useful result. A reasoning witness is not an executed test, and passing sampled histories is not proof.
 
@@ -18,7 +18,7 @@ Keep the model, the driver, and the check of the oracle file out of the design b
 
 ## The two sources of a mutant
 
-The gap check (`cargo orckales gaps`) runs the mutants that cargo-mutants makes, judges each one, and gives it a class. For the classes and the report, run `cargo orckales skill gaps`. A mutant of cargo-mutants is a small edit, such as a replaced function body or a changed operator. cargo-mutants does not delete a single call, and it does not change the order of two statements, so design those edits by hand.
+The gap check (`cargo orckales gaps`) runs the mutants that cargo-mutants makes, judges each one, and gives it a class. For the classes and the report, run `cargo orckales docs gaps`. A mutant of cargo-mutants is a small edit, such as a replaced function body or a changed operator. cargo-mutants does not delete a single call, and it does not change the order of two statements, so design those edits by hand.
 
 A hand mutant is an edit that you design and apply yourself. The gap check does not run it and gives it no class, and no work bound applies to it. Steps 1 and 2 are for hand mutants. Step 3 is for every survivor, from either source.
 
@@ -50,7 +50,7 @@ A hand mutant is an edit that you design and apply yourself. The gap check does 
    Then find which one of these the survivor shows:
    - **A missing history.** No legal history reaches the mutated decision, or none reaches it under the condition where it matters. Name the history. Add the dimension to the history grammar, or add a constructed history.
    - **A missing observation.** The mutant changes something that the driver does not record. Record it at the checkpoint where the contract owes it.
-   - **A missing or loose law.** The change is observed, but no law rejects it. State the law and find its authority, with `cargo orckales skill law-discovery`.
+   - **A missing or loose law.** The change is observed, but no law rejects it. State the law and find its authority, with `cargo orckales docs law-discovery`.
    - **A missing work bound.** The mutant gives the same observations for more work. Count the work in production, and declare `work: Some(<ratio>)` on the property.
    - **Dead code.** No legal history can observe the decision. Remove the code.
    - **An allowed alternative.** The observations differ, and the adopted law already allows both, as an allowed set with its clause. The mutant is a valid implementation, so leave the law and production as they are. Report it with the mutant id, the clause, and the history, apart from the kills. The gap check recognizes no allowed set, so the gap stays open in its report. Only the framework can close it.
@@ -59,7 +59,7 @@ A hand mutant is an edit that you design and apply yourself. The gap check does 
 
    There is no "equivalent" class, and no class in which the agent accepts a survivor. Probe the nearest unusual legal history before you call a path unreachable.
 
-   To confirm a missing history or a missing observation, run one probe on unchanged production and on the mutant. For how to write a probe, run `cargo orckales skill problems`. Expect the two outputs to differ at the point that you named. If the contract predicts the output of the mutant, unchanged production is wrong. Investigate a defect of the product. Then restore the code, and check that `git status` shows no change in production.
+   To confirm a missing history or a missing observation, run one probe on unchanged production and on the mutant. For how to write a probe, run `cargo orckales docs problems`. Expect the two outputs to differ at the point that you named. If the contract predicts the output of the mutant, unchanged production is wrong. Investigate a defect of the product. Then restore the code, and check that `git status` shows no change in production.
 
 4. **Repair the oracle, when authorized.**
    - Extend the oracle with the missing history, observation, law, or work bound.
@@ -70,7 +70,7 @@ A hand mutant is an edit that you design and apply yourself. The gap check does 
 **Return.** For each chosen mutant:
 
 - Its commit and its exact edit, or its id in the report of the gap check.
-- The observed outcome, in the categories of ORC-006 (`cargo orckales skill checklist`).
+- The observed outcome, in the categories of ORC-006 (`cargo orckales docs checklist`).
 - The item of step 3 that it showed, with the distinguishing history.
 
 Keep raw logs with the task unless the task asks to publish them.

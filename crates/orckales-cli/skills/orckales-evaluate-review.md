@@ -7,7 +7,7 @@ description: Evaluate a review of oracle work done with Orckales. Keep a lossles
 
 Use a review to close the class of bug it reveals, not only the reported case. A passing reproduction or a complete ledger is a diagnosis. Closure needs an oracle that rejects the original behavior and its neighbors.
 
-Read this skill in full. Before you edit any oracle, run `cargo orckales skill design` and read it. Use the terms of the glossary in the ledger and the report. `cargo orckales skill glossary` prints it.
+Read this skill in full. Before you edit any oracle, run `cargo orckales skill design` and read it. Use the terms of the glossary in the ledger and the report. `cargo orckales docs glossary` prints it.
 
 ## 1. Write the ledger first
 

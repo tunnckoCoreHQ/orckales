@@ -40,9 +40,10 @@ Orckales is a Cargo workspace with one library, one binary, and one lint library
 | --- | --- | --- |
 | Library | `crates/orckales-core/src/lib.rs` | The public API and the `oracle_property!` macro |
 | Runtime | `crates/orckales-core/src/run.rs` | `run`, which executes one property as units |
-| Binary | `crates/orckales-cli/src/main.rs` | `cargo orckales gaps`, `skill`, and `lint` |
+| Binary | `crates/orckales-cli/src/main.rs` | `cargo orckales gaps`, `skill`, `docs`, and `lint` |
 | Lints | `crates/orckales-lints/src/lib.rs` | The four oracle lints |
 
 ## Changes Log
 
 - 2026-12-08: Initial documentation
+- 2026-12-08: The binary has the `docs` command

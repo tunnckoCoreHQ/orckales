@@ -6,12 +6,12 @@ Orckales is one product: the library crate `orckales-core` and the cargo subcomm
 
 | You need | Run |
 | --- | --- |
-| A term | `cargo orckales skill glossary` |
-| The requirements | `cargo orckales skill checklist` |
-| The types, the methods, and the failure messages of the library | `cargo orckales skill api` |
-| The flags, the output, the classes, and the exit codes of the gap check | `cargo orckales skill gaps` |
-| One example of each model style | `cargo orckales skill model-styles` |
-| A fix for an install, a run, or a probe that goes wrong | `cargo orckales skill problems` |
+| A term | `cargo orckales docs glossary` |
+| The requirements | `cargo orckales docs checklist` |
+| The types, the methods, and the failure messages of the library | `cargo orckales docs api` |
+| The flags, the output, the classes, and the exit codes of the gap check | `cargo orckales docs gaps` |
+| One example of each model style | `cargo orckales docs model-styles` |
+| A fix for an install, a run, or a probe that goes wrong | `cargo orckales docs problems` |
 | The steps of a task | `cargo orckales skill`, which prints the router skill |
 
 ## What an oracle is
@@ -216,7 +216,8 @@ Use the same tag for `orckales-core` and for `orckales-cli`. The gap check refus
 | Replay a random campaign | `PROPTEST_RNG_SEED=<n> cargo test -p <package> -- --exact <test>` |
 | Find the gaps | `cargo orckales gaps -p <package>` |
 | Run the oracle lints | `cargo orckales lint -p <package>` |
-| Print a skill or a reference document | `cargo orckales skill <name>` |
+| Print a skill | `cargo orckales skill <name>` |
+| Print a reference document | `cargo orckales docs <name>` |
 | Write pointer skills for agents | `cargo orckales skill --write`, with `--claude` for `.claude/skills/` too |
 
 Every failure prints its own `replay:` line. Copy that line before you change anything.
@@ -309,7 +310,7 @@ A full reference works when the answer is cheap to compute independently. Other 
 | Metamorphic relation | Transform a history, and check a relation between the two results. | The premises of the transformation must hold. |
 | Partial invariant | Check one promise, such as "no request completes twice". | A pass says nothing about other properties. |
 
-Choose the smallest judgment that answers the question. For an example of each model style, run `cargo orckales skill model-styles`.
+Choose the smallest judgment that answers the question. For an example of each model style, run `cargo orckales docs model-styles`.
 
 ### Keep only state that can matter
 
@@ -616,7 +617,7 @@ For a mutant, record its class, not only "killed". The gap check gives one class
 - Only a framework check failed, such as reach (`framework-error`).
 - Every unit passed (`not-judged`, `extra-work`, or `not-observed`).
 
-These outcomes call for different conclusions, and only the first is a kill. If deleting one clause leaves the same obligation enforced elsewhere, survival does not show that the obligation is unnecessary. If an oracle kills a compound change, it may not distinguish each part. For each class and its instruction, run `cargo orckales skill gaps`. For a survivor whose missing history is not obvious, run `cargo orckales skill mutant-gap-search`.
+These outcomes call for different conclusions, and only the first is a kill. If deleting one clause leaves the same obligation enforced elsewhere, survival does not show that the obligation is unnecessary. If an oracle kills a compound change, it may not distinguish each part. For each class and its instruction, run `cargo orckales docs gaps`. For a survivor whose missing history is not obvious, run `cargo orckales docs mutant-gap-search`.
 
 ### Preserve the violation, not merely a red exit
 
@@ -664,11 +665,11 @@ Use a card when a specific uncertainty makes ordinary implementation or review i
 
 | Uncertainty | Run | Result |
 | --- | --- | --- |
-| What behavior should this subsystem promise? | `cargo orckales skill law-discovery` | A sourced candidate law, competing predictions, and a distinguishing witness. |
-| Could the implementation, the model, or the law itself be wrong? | `cargo orckales skill challenge-review` | Concrete challenges at named levels, their evidence, and repair conditions. |
-| Would a plausible wrong implementation still pass the oracle? | `cargo orckales skill mutant-gap-search` | A semantic mutant and what its survival shows. |
-| Do sound obligations conflict under the same conditions? | `cargo orckales skill tension-scan` | A traced collision, a missing distinction, or no supported tension. |
-| Should these laws or concepts be merged, split, replaced, or removed? | `cargo orckales skill law-restructuring` | Another organization and a check of what it preserves or loses. |
-| Is this model the smallest one that keeps the law, and what does a simplification change? | `cargo orckales skill design-grammar` | Parts with jobs and witnesses, open rule conflicts, a reduced model, and a two-way comparison for each simplification. |
+| What behavior should this subsystem promise? | `cargo orckales docs law-discovery` | A sourced candidate law, competing predictions, and a distinguishing witness. |
+| Could the implementation, the model, or the law itself be wrong? | `cargo orckales docs challenge-review` | Concrete challenges at named levels, their evidence, and repair conditions. |
+| Would a plausible wrong implementation still pass the oracle? | `cargo orckales docs mutant-gap-search` | A semantic mutant and what its survival shows. |
+| Do sound obligations conflict under the same conditions? | `cargo orckales docs tension-scan` | A traced collision, a missing distinction, or no supported tension. |
+| Should these laws or concepts be merged, split, replaced, or removed? | `cargo orckales docs law-restructuring` | Another organization and a check of what it preserves or loses. |
+| Is this model the smallest one that keeps the law, and what does a simplification change? | `cargo orckales docs design-grammar` | Parts with jobs and witnesses, open rule conflicts, a reduced model, and a two-way comparison for each simplification. |
 
 The cards are adapted from the instrument cards of `@tanstack/oracles`, which adapts them from Field Lab instruments.

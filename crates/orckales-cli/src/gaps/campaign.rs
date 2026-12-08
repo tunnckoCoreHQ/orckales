@@ -253,7 +253,7 @@ fn require_copy_builds(run: &Run<'_>, mutant: &Mutant) -> Result<(), Stop> {
     }
 
     Err(Stop::failed(
-        "no mutant was tested: the package does not build in the copy that cargo-mutants makes of it; `cargo orckales skill gaps` names the known causes",
+        "no mutant was tested: the package does not build in the copy that cargo-mutants makes of it; `cargo orckales docs gaps` names the known causes",
         output,
     ))
 }

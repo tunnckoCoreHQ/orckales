@@ -34,11 +34,14 @@ A repository with no oracle starts with explore, then setup. Each later oracle o
 | --- | --- |
 | `cargo test` | Runs every property. A failure prints the law, the minimal counterexample, and a `replay:` line. |
 | `PROPTEST_RNG_SEED=<n> cargo test -p <package> -- --exact <test>` | Replays a random campaign. The failure prints this line with its seed. |
-| `cargo orckales gaps` | Runs cargo-mutants on the owned code and reports each change that no law rejects. Run `cargo orckales skill gaps` before you read its output. |
+| `cargo orckales gaps` | Runs cargo-mutants on the owned code and reports each change that no law rejects. Run `cargo orckales docs gaps` before you read its output. |
 | `cargo orckales lint` | Runs the oracle lints through `cargo dylint`. |
-| `cargo orckales skill <name>` | Prints one skill or one reference document. |
-| `cargo orckales skill --json` | Prints every skill and reference document as one line of JSON each. |
+| `cargo orckales skill <name>` | Prints one skill. |
+| `cargo orckales skill --json` | Prints every skill as one line of JSON each. With a name, it prints that skill only. |
 | `cargo orckales skill --write` | Writes a pointer to each skill under `.agents/skills`, and with `--claude` under `.claude/skills` too. It skips the files that exist and names them. |
+| `cargo orckales docs` | Lists the reference documents: the name of each one and what it is. |
+| `cargo orckales docs <name>` | Prints one reference document. |
+| `cargo orckales docs --json` | Prints every reference document as one line of JSON each. With a name, it prints that document only. |
 
 ## Install
 
@@ -75,7 +78,7 @@ Six more documents are cards. A card is a reasoning aid for one uncertainty, and
 | `law-restructuring` | Should these laws be merged, split, replaced, or removed? |
 | `design-grammar` | Is this model the smallest one that keeps the law? |
 
-Print one with `cargo orckales skill <name>`.
+Print one with `cargo orckales docs <name>`.
 
 ## Rules that hold in every task
 

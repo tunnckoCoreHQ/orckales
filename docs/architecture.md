@@ -23,7 +23,8 @@ A user writes an oracle file with `orckales-core` and declares each property wit
 | Ambient counters | `crates/orckales-core/src/ambient.rs` | Work counts and state probes that production code reports |
 | Evidence | `crates/orckales-core/src/evidence.rs` | The records of a run, as JSON lines |
 | Gap check | `crates/orckales-cli/src/gaps/` | Baseline, mutant selection, the cargo-mutants run, classes, the report |
-| Skills | `crates/orckales-cli/src/skill.rs` | Prints and writes the skills and reference documents built into the binary |
+| Skills | `crates/orckales-cli/src/skill.rs` | Prints the skills built into the binary, and writes pointers to them |
+| Reference documents | `crates/orckales-cli/src/docs.rs` | Lists and prints the reference documents built into the binary |
 | Lint runner | `crates/orckales-cli/src/lint.rs` | Starts `cargo dylint` with the oracle lints |
 | Lints | `crates/orckales-lints/src/lib.rs` | Four pre-expansion lints for oracle files |
 
@@ -111,10 +112,11 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - **Existing engines**: Orckales builds on proptest, proptest-state-machine, cargo-mutants, and dylint. See [ADR-0001](adr/0001-build-on-existing-rust-tools.md).
 - **What kills a mutant**: only a law's verdict in a unit that replays. See [ADR-0002](adr/0002-only-a-law-verdict-that-replays-kills-a-mutant.md).
 - **Calibration at compile time**: calibrations are methods that turn a `Property` into a `Calibrated`. See [ADR-0003](adr/0003-calibrations-are-methods-on-the-property.md).
-- **Skills in the binary**: the skills are part of `cargo-orckales`, and `--write` writes pointers. See [ADR-0004](adr/0004-skills-ship-inside-the-binary.md).
+- **Skills and reference documents in the binary**: both are part of `cargo-orckales`, each has its own command, and `skill --write` writes pointers. See [ADR-0007](adr/0007-skills-and-reference-documents-have-a-command-each.md).
 - **Oracle files by content**: a file is an oracle file when it declares a property. See [ADR-0005](adr/0005-an-oracle-file-is-known-by-its-content.md).
 - **Releases are git tags**: nothing is uploaded to crates.io. See [ADR-0006](adr/0006-releases-are-git-tags.md).
 
 ## Changes Log
 
 - 2026-12-08: Initial documentation
+- 2026-12-08: The reference documents have their own command, by ADR-0007

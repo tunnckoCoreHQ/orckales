@@ -24,7 +24,7 @@ The gap check and its tests run on Unix only. They use process groups and signal
 | --- | --- |
 | `cargo fmt --check` | The format of the workspace |
 | `cargo clippy --all-targets -- -D warnings` | The workspace without warnings |
-| `cargo test` | The runtime, the gap check on the weak fixture, the skills, and the oracles of the demo |
+| `cargo test` | The runtime, the gap check on the weak fixture, the skills, the reference documents, and the oracles of the demo |
 | `cargo run -p orckales-cli -- orckales gaps -p orckales-demo --deny-gaps` | The demo has no gap |
 | `cargo publish --workspace --dry-run` | The two published crates package and build |
 | `cd crates/orckales-lints && cargo test` | The UI tests of the lints, on their nightly toolchain |
@@ -38,7 +38,7 @@ To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` 
 
 ## Conventions
 
-- A skill or a reference document is a Markdown file under `crates/orckales-cli/skills` or `crates/orckales-cli/references`, listed in `SKILLS` or `REFERENCES` in `crates/orckales-cli/src/skill.rs`. The tests of that file check the frontmatter and every `cargo orckales skill <name>` that a document names.
+- A skill is a Markdown file under `crates/orckales-cli/skills`, listed in `SKILLS` in `crates/orckales-cli/src/skill.rs`. A reference document is a Markdown file under `crates/orckales-cli/references`, listed in `REFERENCES` in `crates/orckales-cli/src/docs.rs`. The tests of those two files check the frontmatter of each skill and the heading of each reference document. The test of `crates/orckales-cli/src/document.rs` checks every `cargo orckales skill <name>` and every `cargo orckales docs <name>` that a document names.
 - A lint message must not hold the letters `ui` in a row. The UI test tool replaces them with `$DIR`.
 - A change to a `Record` in `crates/orckales-core/src/evidence.rs` raises `PROTOCOL`.
 
@@ -51,3 +51,4 @@ To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` 
 ## Changes Log
 
 - 2026-12-08: Initial documentation
+- 2026-12-08: The reference documents are listed in `docs.rs`, and the test of `document.rs` checks the commands that a document names

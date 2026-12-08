@@ -7,7 +7,7 @@ description: Design, write, or change an oracle with Orckales. Start from approv
 
 An oracle states a law, generates the histories where the law matters, and checks production against an independent model. Make the law clear enough that someone could predict an observation without reading production. The code comes after that.
 
-Read this skill in full. Then run `cargo orckales skill glossary` and read the glossary in full, because it defines the terms that the laws and the evidence use. The checklist is the complete list of requirements, and `cargo orckales skill checklist` prints it. This skill cites a requirement by its id, such as ORC-004. Every type and method of the library is in `cargo orckales skill api`.
+Read this skill in full. Then run `cargo orckales docs glossary` and read the glossary in full, because it defines the terms that the laws and the evidence use. The checklist is the complete list of requirements, and `cargo orckales docs checklist` prints it. This skill cites a requirement by its id, such as ORC-004. Every type and method of the library is in `cargo orckales docs api`.
 
 **Work in this order.** Reviewers check the order as well as the result. A shortcut moves the work into review, where each finding costs a fix, a new witness, and another round. The common shortcuts are changing production first, editing the model to match production, narrowing histories until a failure goes away, and pinning one example. Step 2 of `cargo orckales skill review` lists them all.
 
@@ -25,9 +25,9 @@ Read this skill in full. Then run `cargo orckales skill glossary` and read the g
 
 **Production output is evidence, never authority.** A rule that exists only because production does it is model hacking. When the law and the code disagree, the adopted law decides.
 
-When the promise is unclear, or two readings predict different behavior, use the law discovery card: `cargo orckales skill law-discovery`.
+When the promise is unclear, or two readings predict different behavior, use the law discovery card: `cargo orckales docs law-discovery`.
 
-**Use the design grammar card (`cargo orckales skill design-grammar`) when any of these is true.** Do not judge whether the law is hard. Check the list when you propose the laws, again when the developer adds or splits a law, and again after each gap check:
+**Use the design grammar card (`cargo orckales docs design-grammar`) when any of these is true.** Do not judge whether the law is hard. Check the list when you propose the laws, again when the developer adds or splits a law, and again after each gap check:
 
 - there are more than five laws for one boundary. Adopted, observed, and open laws all count. An open question that the oracle file states only as a limit is not a law.
 - a law has no new case that it predicts
@@ -122,7 +122,7 @@ Pick by the shape of the law, in this order, and use the first style that can st
 5. **The exact output is hard to compute.** State relations between runs, such as a round trip, incremental equals recompute, or order independence. Each relation needs a calibration that shows it can fail.
 6. **The contract allows several outcomes.** Predict the **allowed set**, and cite the contract clause for each choice. Never pick one outcome that the contract leaves open.
 
-Mixing styles is fine. A small example of each style is in `cargo orckales skill model-styles`.
+Mixing styles is fine. A small example of each style is in `cargo orckales docs model-styles`.
 
 When two styles fit the law, draft both briefly, keep the one that states the law most directly, and name the other in the law block, so a reader can choose it later.
 
@@ -150,7 +150,7 @@ When two styles fit the law, draft both briefly, keep the one that states the la
 
 B6 is about a check that stands in for a richer law. When the adopted law is itself "returns without a panic on valid input", its check may assert only that, and it needs its own calibration.
 
-Techniques are in the guide's part on the model: `cargo orckales skill guide`.
+Techniques are in the guide's part on the model: `cargo orckales docs guide`.
 
 ## 4. Account for every distinction
 
@@ -336,7 +336,7 @@ Techniques are in the guide's part on evidence.
 
 ## 8. Close every gap
 
-Run the gap check on the owned code as step 7 of `cargo orckales skill setup` says, then work from its report. Exit 2 is a refusal, so do what its `fix` line says. Exit 3 is a tool error, so report it with `error.log`, and do not change the oracle. The run prints one `legend` line for each class of gap that is present, with what the class is and the one thing to do. `summary.md` gives each gap its own instruction. Do what it says, within the rules below. The classes are in `cargo orckales skill gaps`.
+Run the gap check on the owned code as step 7 of `cargo orckales skill setup` says, then work from its report. Exit 2 is a refusal, so do what its `fix` line says. Exit 3 is a tool error, so report it with `error.log`, and do not change the oracle. The run prints one `legend` line for each class of gap that is present, with what the class is and the one thing to do. `summary.md` gives each gap its own instruction. Do what it says, within the rules below. The classes are in `cargo orckales docs gaps`.
 
 - **There are no equivalent mutants.** A surviving mutant shows a missing history, observation, or law, or it shows dead code.
 - **There are no exclusions.** `#[mutants::skip]`, an exclusion in `.cargo/mutants.toml`, and a narrowed `owns` list that drops code with a gap are exits.
@@ -361,7 +361,7 @@ Run the gap check on the owned code as step 7 of `cargo orckales skill setup` sa
 - **Few mutants are weak evidence.** cargo-mutants chooses the mutants, and none can be written by hand. If it generates few mutants for an owned function, or none on a law's decisions, add calibrations with a mutant driver for the wrong implementations that the laws must reject, and say in the evidence that the gap check judged little there.
 - **Three or more gaps in one function** fire the design grammar trigger (step 1). Stop, read the card, and write its parts list for that function before you add a history. Adding histories first is the shortcut "Skipped design grammar".
 
-Use the mutant gap search card, `cargo orckales skill mutant-gap-search`, for a survivor whose missing history is not obvious.
+Use the mutant gap search card, `cargo orckales docs mutant-gap-search`, for a survivor whose missing history is not obvious.
 
 While you iterate, narrow the run with `--source <file>` or `--property <id>`. A narrowed run is partial, so finish with a full check.
 
@@ -386,9 +386,9 @@ Use a card when one of these uncertainties is real. There is no required sequenc
 
 | Uncertainty | Card |
 | --- | --- |
-| The promise is unclear, or two readings predict different behavior | `cargo orckales skill law-discovery` |
-| Production and the model may share a mistake | `cargo orckales skill challenge-review` |
-| Two obligations collide under some condition | `cargo orckales skill tension-scan` |
-| Laws overlap, or their concepts seem wrong | `cargo orckales skill law-restructuring` |
-| The model keeps growing, a simplification is proposed, or the law has many interacting rules | `cargo orckales skill design-grammar` |
-| The oracle is green but may accept a wrong implementation | `cargo orckales skill mutant-gap-search` |
+| The promise is unclear, or two readings predict different behavior | `cargo orckales docs law-discovery` |
+| Production and the model may share a mistake | `cargo orckales docs challenge-review` |
+| Two obligations collide under some condition | `cargo orckales docs tension-scan` |
+| Laws overlap, or their concepts seem wrong | `cargo orckales docs law-restructuring` |
+| The model keeps growing, a simplification is proposed, or the law has many interacting rules | `cargo orckales docs design-grammar` |
+| The oracle is green but may accept a wrong implementation | `cargo orckales docs mutant-gap-search` |

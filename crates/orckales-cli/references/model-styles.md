@@ -27,7 +27,7 @@ use orckales_core::{
 };
 ```
 
-For the whole library, run `cargo orckales skill api`. For the techniques behind a model, run `cargo orckales skill guide`.
+For the whole library, run `cargo orckales docs api`. For the techniques behind a model, run `cargo orckales docs guide`.
 
 ## 1. A pure function of the inputs or the whole history
 

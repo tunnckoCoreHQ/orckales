@@ -163,7 +163,7 @@ orckales: gap crashed L5 m5aebd4b2 replace /= with *= in width
 orckales: done completed, 18 gaps, report target/orckales/orckales-weak/summary.md
 ```
 
-The exit code is 0 for a completed run, 1 for gaps with `--deny-gaps`, 2 for a refused run, and 3 for a tool error. `cargo orckales skill gaps` documents every flag, line, class, and file.
+The exit code is 0 for a completed run, 1 for gaps with `--deny-gaps`, 2 for a refused run, and 3 for a tool error. `cargo orckales docs gaps` documents every flag, line, class, and file.
 
 ## Commands
 
@@ -173,9 +173,12 @@ The exit code is 0 for a completed run, 1 for gaps with `--deny-gaps`, 2 for a r
 | `cargo orckales gaps` | Finds the owned code that can change with no law rejecting the change. |
 | `cargo orckales lint` | Keeps oracle files to properties only: no plain tests, nothing disabled, no raw proptest, a pure model. |
 | `cargo orckales skill` | Prints the main agent skill, which names the other skills and the reference documents. |
-| `cargo orckales skill <name>` | Prints one skill or one reference document, such as `explore`, `design`, `setup`, `review`, `api`, or `gaps`. |
-| `cargo orckales skill --json` | Prints every skill and reference document as one line of JSON each. |
+| `cargo orckales skill <name>` | Prints one skill, such as `explore`, `design`, `setup`, or `review`. |
+| `cargo orckales skill --json` | Prints every skill as one line of JSON each. With a name, it prints that skill only. |
 | `cargo orckales skill --write` | Writes a pointer to each skill under `.agents/skills`. With `--claude`, under `.claude/skills` too. It skips the files that exist and names them. |
+| `cargo orckales docs` | Lists the reference documents: the name of each one and what it is. |
+| `cargo orckales docs <name>` | Prints one reference document, such as `api` or `gaps`. |
+| `cargo orckales docs --json` | Prints every reference document as one line of JSON each. With a name, it prints that document only. |
 
 ## For coding agents
 

@@ -4,8 +4,8 @@
 mod baseline;
 mod campaign;
 mod classify;
-mod process;
-mod protocol;
+pub mod process;
+pub mod protocol;
 mod report;
 mod source;
 mod subjects;

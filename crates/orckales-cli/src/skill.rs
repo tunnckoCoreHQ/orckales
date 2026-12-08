@@ -1,10 +1,11 @@
-//! `cargo orckales skill`: the agent skills and the reference documents of
-//! this release. They are part of the binary, so they match what it does.
+//! `cargo orckales skill`: the agent skills of this release. They are part
+//! of the binary, so they match what it does.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use serde::Serialize;
+use crate::document::{Document, print, print_json};
+use crate::gaps::protocol::{EXIT_ERROR, EXIT_REFUSED, exit};
 
 const ROUTER: &str = "orckales";
 const SKILL_PREFIX: &str = "orckales-";
@@ -41,79 +42,9 @@ const SKILLS: [(&str, &str); 6] = [
     ),
 ];
 
-/// Each reference document: its name, what it is, and its text.
-const REFERENCES: [(&str, &str, &str); 13] = [
-    (
-        "glossary",
-        "The terms of oracle testing, one meaning each",
-        include_str!("../references/glossary.md"),
-    ),
-    (
-        "checklist",
-        "The complete list of requirements for an oracle, by id",
-        include_str!("../references/checklist.md"),
-    ),
-    (
-        "guide",
-        "What an oracle is, how to start, and the techniques that make one strong",
-        include_str!("../references/guide.md"),
-    ),
-    (
-        "api",
-        "The library: every type, method, and macro",
-        include_str!("../references/api.md"),
-    ),
-    (
-        "gaps",
-        "The gap check: its flags, output lines, classes, files, and exit codes",
-        include_str!("../references/gaps.md"),
-    ),
-    (
-        "model-styles",
-        "The six styles of model, each with an example",
-        include_str!("../references/model-styles.md"),
-    ),
-    (
-        "problems",
-        "Problems you may hit, and what to do about each",
-        include_str!("../references/problems.md"),
-    ),
-    (
-        "law-discovery",
-        "Card: what behavior should this code promise",
-        include_str!("../references/law-discovery.md"),
-    ),
-    (
-        "challenge-review",
-        "Card: could the implementation, the model, or the law be wrong",
-        include_str!("../references/challenge-review.md"),
-    ),
-    (
-        "tension-scan",
-        "Card: do sound obligations conflict under the same conditions",
-        include_str!("../references/tension-scan.md"),
-    ),
-    (
-        "law-restructuring",
-        "Card: should these laws be merged, split, replaced, or removed",
-        include_str!("../references/law-restructuring.md"),
-    ),
-    (
-        "design-grammar",
-        "Card: is this model the smallest one that keeps the law",
-        include_str!("../references/design-grammar.md"),
-    ),
-    (
-        "mutant-gap-search",
-        "Card: would a plausible wrong implementation still pass the oracle",
-        include_str!("../references/mutant-gap-search.md"),
-    ),
-];
-
 #[derive(clap::Args)]
 pub struct Args {
-    /// The skill or the reference document to print. Default: the main
-    /// skill, which names the others
+    /// The skill to print. Default: the main skill, which names the others
     name: Option<String>,
 
     /// Write a pointer to each skill under .agents/skills, and skip the
@@ -125,19 +56,10 @@ pub struct Args {
     #[arg(long, requires = "write")]
     claude: bool,
 
-    /// Print every skill and reference document as one line of JSON each
-    #[arg(long, conflicts_with = "name")]
+    /// Print the skill as one line of JSON. With no name, print every
+    /// skill, one line each
+    #[arg(long)]
     json: bool,
-}
-
-#[derive(Serialize)]
-struct Document {
-    name: &'static str,
-    kind: &'static str,
-    description: String,
-    /// The command that prints the document.
-    command: String,
-    content: &'static str,
 }
 
 pub fn run(args: Args) -> ExitCode {
@@ -145,53 +67,41 @@ pub fn run(args: Args) -> ExitCode {
         let current = PathBuf::from(".");
         return write(&current, args.claude);
     }
-    if args.json {
-        for document in documents() {
-            println!(
-                "{}",
-                serde_json::to_string(&document).expect("a document is data")
-            );
-        }
+    if args.json && args.name.is_none() {
+        skills().iter().for_each(print_json);
         return ExitCode::SUCCESS;
     }
 
     let name = args.name.as_deref().unwrap_or(ROUTER);
-    match find(name) {
-        Some(document) => {
-            println!("{}", body(document.content).trim_end());
-            ExitCode::SUCCESS
-        }
-        None => {
-            let names: Vec<String> = documents().iter().map(short_name).collect();
-            eprintln!("orckales: no skill or reference document is named \"{name}\"");
-            eprintln!("orckales: fix: name one of: {}", names.join(", "));
-            ExitCode::from(2)
-        }
+    let Some(skill) = find(name) else {
+        let names: Vec<String> = skills().iter().map(short_name).collect();
+        eprintln!("orckales: no skill is named \"{name}\"");
+        eprintln!("orckales: fix: name one of: {}", names.join(", "));
+        return exit(EXIT_REFUSED);
+    };
+    if args.json {
+        print_json(&skill);
+    } else {
+        print(body(skill.content).trim_end());
     }
+
+    ExitCode::SUCCESS
 }
 
-fn documents() -> Vec<Document> {
-    let skills = SKILLS.iter().map(|(name, content)| Document {
-        name,
-        kind: "skill",
-        description: description(content),
-        command: format!(
-            "cargo orckales skill {}",
-            name.strip_prefix(SKILL_PREFIX).unwrap_or(name)
-        ),
-        content,
-    });
-    let references = REFERENCES
+pub fn skills() -> Vec<Document> {
+    SKILLS
         .iter()
-        .map(|(name, description, content)| Document {
+        .map(|(name, content)| Document {
             name,
-            kind: "reference",
-            description: description.to_string(),
-            command: format!("cargo orckales skill {name}"),
+            kind: "skill",
+            description: description(content),
+            command: format!(
+                "cargo orckales skill {}",
+                name.strip_prefix(SKILL_PREFIX).unwrap_or(name)
+            ),
             content,
-        });
-
-    skills.chain(references).collect()
+        })
+        .collect()
 }
 
 /// The name that the `skill` command takes: `explore` for `orckales-explore`.
@@ -203,10 +113,10 @@ fn short_name(document: &Document) -> String {
         .to_string()
 }
 
-fn find(name: &str) -> Option<Document> {
-    documents()
+pub fn find(name: &str) -> Option<Document> {
+    skills()
         .into_iter()
-        .find(|document| document.name == name || short_name(document) == name)
+        .find(|skill| skill.name == name || short_name(skill) == name)
 }
 
 /// The frontmatter of a skill, without its fences.
@@ -257,17 +167,14 @@ fn write(root: &Path, claude: bool) -> ExitCode {
         homes.push(".claude/skills");
     }
 
-    let skills: Vec<Document> = documents()
-        .into_iter()
-        .filter(|document| document.kind == "skill")
-        .collect();
+    let skills = skills();
     for home in homes {
         for skill in &skills {
             let directory = root.join(home).join(skill.name);
             let file = directory.join("SKILL.md");
             let shown = Path::new(home).join(skill.name).join("SKILL.md");
             if file.exists() {
-                println!("skipped {} (exists)", shown.display());
+                print(format_args!("skipped {} (exists)", shown.display()));
                 continue;
             }
 
@@ -275,9 +182,9 @@ fn write(root: &Path, claude: bool) -> ExitCode {
                 .and_then(|()| std::fs::write(&file, pointer(skill)));
             if let Err(error) = written {
                 eprintln!("orckales: cannot write {}: {error}", shown.display());
-                return ExitCode::from(3);
+                return exit(EXIT_ERROR);
             }
-            println!("wrote {}", shown.display());
+            print(format_args!("wrote {}", shown.display()));
         }
     }
 
@@ -309,47 +216,15 @@ mod tests {
     }
 
     #[test]
-    fn every_reference_starts_with_its_heading() {
-        for (name, description, content) in REFERENCES {
-            assert!(content.starts_with("# "), "{name}");
-            assert!(!description.is_empty(), "{name}");
-        }
-    }
-
-    #[test]
-    fn every_command_a_document_names_prints_a_document() {
-        const COMMAND: &str = "cargo orckales skill ";
-
-        for document in documents() {
-            for (start, _) in document.content.match_indices(COMMAND) {
-                let name: String = document.content[start + COMMAND.len()..]
-                    .chars()
-                    .take_while(|character| character.is_ascii_lowercase() || *character == '-')
-                    .collect();
-                // `--write`, `--json`, and `<name>` are not names.
-                if name.is_empty() || name.starts_with('-') {
-                    continue;
-                }
-
-                assert!(
-                    find(&name).is_some(),
-                    "{} names `{COMMAND}{name}`",
-                    document.name
-                );
-            }
-        }
-    }
-
-    #[test]
     fn names_are_unique_and_short_names_resolve() {
-        let documents = documents();
-        for document in &documents {
-            let same = documents
+        let skills = skills();
+        for skill in &skills {
+            let same = skills
                 .iter()
-                .filter(|other| short_name(other) == short_name(document))
+                .filter(|other| short_name(other) == short_name(skill))
                 .count();
 
-            assert_eq!(same, 1, "{}", document.name);
+            assert_eq!(same, 1, "{}", skill.name);
         }
 
         assert_eq!(
@@ -360,10 +235,7 @@ mod tests {
             find("orckales-explore").map(|document| document.name),
             Some("orckales-explore")
         );
-        assert_eq!(
-            find("glossary").map(|document| document.kind),
-            Some("reference")
-        );
+        assert!(find("glossary").is_none());
         assert!(find("nothing").is_none());
     }
 }

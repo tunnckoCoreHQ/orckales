@@ -2,7 +2,7 @@
 
 Open this document when one of these happens. Each entry says what to do, and what to tell the developer.
 
-For the flags, the output, and the classes of the gap check, run `cargo orckales skill gaps`. For the failure messages of the library, run `cargo orckales skill api`.
+For the flags, the output, and the classes of the gap check, run `cargo orckales docs gaps`. For the failure messages of the library, run `cargo orckales docs api`.
 
 ## Installs
 

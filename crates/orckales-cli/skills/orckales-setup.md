@@ -256,7 +256,7 @@ A first session fixes each bug the developer confirms right away, oracle first, 
 
 ## 7. Run the gap check
 
-Run `cargo orckales skill gaps` once and read it. It has every flag, output line, class, report file, and exit code. This step says how to run the check and what to act on first.
+Run `cargo orckales docs gaps` once and read it. It has every flag, output line, class, report file, and exit code. This step says how to run the check and what to act on first.
 
 **Run the properties first.** `cargo test -p <package>` runs them all, and `cargo test -p <package> -- --exact <test>` runs one. A failure prints the law record, and for each failing unit its law, its checkpoint, the observed and the owed value, the smallest counterexample, and a `replay:` line. Add `-- --nocapture` to see one line per unit with its reach counts. Only this run tries a new random seed each time and writes the regressions file. The gap check does neither, because it runs the baseline and every mutant with one fixed seed.
 

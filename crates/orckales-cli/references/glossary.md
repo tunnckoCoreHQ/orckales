@@ -2,7 +2,7 @@
 
 This glossary owns the terms for oracle work with Orckales. The project's own glossary or architecture documents own its domain terms. Use one term for one concept, and repeat it.
 
-For the types and methods named here, run `cargo orckales skill api`. For the output of the gap check, run `cargo orckales skill gaps`.
+For the types and methods named here, run `cargo orckales docs api`. For the output of the gap check, run `cargo orckales docs gaps`.
 
 ## Laws and evidence
 

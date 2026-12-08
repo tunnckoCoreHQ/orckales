@@ -48,13 +48,14 @@ fn no_argument_prints_the_main_skill_which_names_the_others() {
         "cargo orckales gaps",
         "cargo orckales lint",
         "cargo orckales skill --write",
+        "cargo orckales docs <name>",
     ] {
         assert!(text.contains(command), "no `{command}`");
     }
 }
 
 #[test]
-fn a_name_prints_that_skill_or_reference_document() {
+fn a_name_prints_that_skill() {
     let directory = tempfile::tempdir().unwrap();
 
     for name in [
@@ -73,24 +74,29 @@ fn a_name_prints_that_skill_or_reference_document() {
             "{name} prints its frontmatter"
         );
     }
-
-    let gaps = stdout(&skill(&["gaps"], directory.path()));
-    assert!(gaps.starts_with("# The gap check\n"), "{gaps}");
 }
 
 #[test]
-fn an_unknown_name_is_refused_with_the_names_that_exist() {
+fn a_name_that_no_skill_has_is_refused_with_the_names_that_exist() {
     let directory = tempfile::tempdir().unwrap();
 
-    let output = skill(&["nothing"], directory.path());
+    // `gaps` is a reference document, which `cargo orckales docs` prints.
+    for name in ["nothing", "gaps"] {
+        let output = skill(&[name], directory.path());
 
-    assert_eq!(output.status.code(), Some(2));
-    assert!(stderr(&output).contains("no skill or reference document is named \"nothing\""));
-    assert!(stderr(&output).contains("explore, design, setup, review, evaluate-review, glossary"));
+        assert_eq!(output.status.code(), Some(2), "{name}");
+        assert!(stdout(&output).is_empty(), "{name}");
+        assert!(stderr(&output).contains(&format!("no skill is named \"{name}\"")));
+        assert!(
+            stderr(&output).contains(
+                "name one of: orckales, explore, design, setup, review, evaluate-review\n"
+            )
+        );
+    }
 }
 
 #[test]
-fn json_prints_one_line_for_each_document() {
+fn json_prints_one_line_for_each_skill() {
     let directory = tempfile::tempdir().unwrap();
 
     let output = skill(&["--json"], directory.path());
@@ -101,7 +107,6 @@ fn json_prints_one_line_for_each_document() {
         .collect();
 
     assert!(output.status.success());
-    assert_eq!(documents.len(), 19);
     for document in &documents {
         for field in ["name", "kind", "description", "command", "content"] {
             assert!(
@@ -111,18 +116,58 @@ fn json_prints_one_line_for_each_document() {
                 "{field} of {document}"
             );
         }
+        assert_eq!(document["kind"], "skill");
     }
 
-    let names = |kind: &str| -> Vec<&str> {
-        documents
-            .iter()
-            .filter(|document| document["kind"] == kind)
-            .map(|document| document["name"].as_str().unwrap())
-            .collect()
-    };
-    assert_eq!(names("skill"), SKILLS);
-    assert_eq!(names("reference").len(), 13);
+    let names: Vec<&str> = documents
+        .iter()
+        .map(|document| document["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, SKILLS);
     assert_eq!(documents[1]["command"], "cargo orckales skill explore");
+}
+
+#[test]
+fn json_with_a_name_prints_the_line_of_that_skill() {
+    let directory = tempfile::tempdir().unwrap();
+    let every = stdout(&skill(&["--json"], directory.path()));
+    let explore = every.lines().nth(1).unwrap();
+
+    for arguments in [
+        ["explore", "--json"],
+        ["--json", "explore"],
+        ["orckales-explore", "--json"],
+    ] {
+        let output = skill(&arguments, directory.path());
+
+        assert!(output.status.success(), "{arguments:?}");
+        assert_eq!(stdout(&output), format!("{explore}\n"), "{arguments:?}");
+    }
+
+    let unknown = skill(&["nothing", "--json"], directory.path());
+    assert_eq!(unknown.status.code(), Some(2));
+    assert!(stdout(&unknown).is_empty());
+}
+
+/// The pipe has no reader before the first line, which is what the command
+/// meets in `cargo orckales skill --json | head -1` after the first line.
+#[cfg(unix)]
+#[test]
+fn a_reader_that_is_gone_ends_the_command_without_a_panic() {
+    let directory = tempfile::tempdir().unwrap();
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_cargo-orckales"))
+        .args(["orckales", "skill", "--json"])
+        .current_dir(directory.path())
+        .stdout(writer)
+        .output()
+        .expect("the binary runs");
+
+    // 128 + SIGPIPE, as the gap check ends, and not the 101 of a panic.
+    assert_eq!(output.status.code(), Some(141));
+    assert_eq!(stderr(&output), "");
 }
 
 #[test]
@@ -175,6 +220,18 @@ fn write_makes_a_file_for_each_skill_and_skips_the_ones_that_exist() {
         12
     );
     assert!(!stdout(&third).contains("wrote "));
+}
+
+#[test]
+fn write_takes_no_name_and_no_json() {
+    let directory = tempfile::tempdir().unwrap();
+
+    for arguments in [["--write", "explore"], ["--write", "--json"]] {
+        let output = skill(&arguments, directory.path());
+
+        assert_eq!(output.status.code(), Some(2), "{arguments:?}");
+        assert!(!directory.path().join(".agents").exists(), "{arguments:?}");
+    }
 }
 
 #[test]

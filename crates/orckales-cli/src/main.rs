@@ -1,6 +1,8 @@
 //! `cargo orckales`: the gap check, the lints, and the agent skills of
 //! Orckales.
 
+mod docs;
+mod document;
 mod gaps;
 mod lint;
 mod skill;
@@ -25,6 +27,8 @@ enum Command {
     Gaps(gaps::Args),
     /// Print or write the agent skills of this release
     Skill(skill::Args),
+    /// List or print the reference documents of this release
+    Docs(docs::Args),
     /// Run the oracle lints on a package
     Lint(lint::Args),
 }
@@ -38,6 +42,7 @@ fn main() -> ExitCode {
     match command {
         Command::Gaps(args) => gaps::run(args),
         Command::Skill(args) => skill::run(args),
+        Command::Docs(args) => docs::run(args),
         Command::Lint(args) => lint::run(args),
     }
 }

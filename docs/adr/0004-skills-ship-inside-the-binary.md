@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0007
+---
+
 # Skills ship inside the binary
 
 The agent skills and reference documents are Markdown files that `cargo-orckales` includes at build time, and `cargo orckales skill <name>` prints them. `cargo orckales skill --write` writes a short `SKILL.md` for each skill that tells the agent to run that command. We chose pointers over full copies because a copy in a repository stays as it is when the tool is updated, and the command always prints the text of the installed release.

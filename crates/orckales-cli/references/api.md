@@ -153,7 +153,7 @@ pub struct Law {
 | `owns` | The production code the oracle answers for. An entry is a source file relative to the package (`src/slug.rs`) or a path in one (`src/memo.rs#Memo::get`, `src/memo.rs#Memo`). The gap check judges owned code only. |
 | `oracle` | The value that implements `Oracle`. |
 | `histories` | The history source and the declared states. |
-| `work` | The work bound, a ratio of at least 1, or `None`. Run `cargo orckales skill gaps` for its meaning. |
+| `work` | The work bound, a ratio of at least 1, or `None`. Run `cargo orckales docs gaps` for its meaning. |
 
 Every field is required. A property with an empty record field, an empty `owns`, or a `work` below 1 does not run. It fails with the unit `registration`.
 

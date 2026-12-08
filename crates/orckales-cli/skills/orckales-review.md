@@ -7,7 +7,7 @@ description: Review oracle work done with Orckales. Challenge whether an oracle 
 
 Ask two questions. Does the oracle enforce its stated law? Is that the right law to promise? A passing oracle can coexist with a wrong law. A failing one can coexist with correct production.
 
-Before you judge anything, run `cargo orckales skill checklist` and `cargo orckales skill glossary`, and read both in full. Judge conformance by the checklist's requirements, not by headings or templates. After a handoff or a context reset, read them again. Another agent's claim that it read them does not give you their definitions.
+Before you judge anything, run `cargo orckales docs checklist` and `cargo orckales docs glossary`, and read both in full. Judge conformance by the checklist's requirements, not by headings or templates. After a handoff or a context reset, read them again. Another agent's claim that it read them does not give you their definitions.
 
 The repository may add its own review rules to this skill, in its `AGENTS.md` or its own review skill. Apply both.
 
@@ -49,7 +49,7 @@ These are the shortcuts. Report each one as a finding. A change that contains on
 
 The evidence counts only as a set, chosen by the kind of change (step 7 of `cargo orckales skill design`): law, reach, before-and-after runs, wrong answers, gaps, limits. A missing item is a finding, even when the rest is strong.
 
-To check a claim yourself, run the property with `cargo test -p <package> -- --exact <test> --nocapture`. It prints one line for each unit, with how many histories entered each state. The gap check's report is `summary.md` in `target/orckales/<package>/`, and `cargo orckales skill gaps` explains its lines and classes.
+To check a claim yourself, run the property with `cargo test -p <package> -- --exact <test> --nocapture`. It prints one line for each unit, with how many histories entered each state. The gap check's report is `summary.md` in `target/orckales/<package>/`, and `cargo orckales docs gaps` explains its lines and classes.
 
 ## 3. Look for what the tools cannot see
 
@@ -77,12 +77,12 @@ Lint, reach counts, the gap check, and calibrations miss the weaknesses below. L
 
 Use the instrument cards when they fit. Do not run every card, and do not require a finding at every level.
 
-- **Challenge review**, `cargo orckales skill challenge-review`. It challenges enforcement, the law's statement, its suitability, or its concepts. Name the level that each challenge addresses.
-- **Law discovery**, `cargo orckales skill law-discovery`. For a law with no clear authority, or two readings that predict different behavior.
-- **Tension scan**, `cargo orckales skill tension-scan`. For demands that collide under a concrete condition.
-- **Law restructuring**, `cargo orckales skill law-restructuring`. For whether merging, splitting, or replacing laws gives a better account.
-- **Design grammar**, `cargo orckales skill design-grammar`. For a simplification or a growing model: what each part does, and what the change newly allows or rejects.
-- **Mutant gap search**, `cargo orckales skill mutant-gap-search`. For whether a plausible wrong implementation can pass.
+- **Challenge review**, `cargo orckales docs challenge-review`. It challenges enforcement, the law's statement, its suitability, or its concepts. Name the level that each challenge addresses.
+- **Law discovery**, `cargo orckales docs law-discovery`. For a law with no clear authority, or two readings that predict different behavior.
+- **Tension scan**, `cargo orckales docs tension-scan`. For demands that collide under a concrete condition.
+- **Law restructuring**, `cargo orckales docs law-restructuring`. For whether merging, splitting, or replacing laws gives a better account.
+- **Design grammar**, `cargo orckales docs design-grammar`. For a simplification or a growing model: what each part does, and what the change newly allows or rejects.
+- **Mutant gap search**, `cargo orckales docs mutant-gap-search`. For whether a plausible wrong implementation can pass.
 
 Ask these questions of every model and grammar:
 
@@ -93,7 +93,7 @@ Ask these questions of every model and grammar:
 
 When you can, use a fresh reviewer for an independent challenge. Give it the work, the sources, and the task, but not the author's preferred verdict. Label a self-review as one.
 
-Techniques are in `cargo orckales skill guide`, in its parts "Evidence" and "Reusable boundary laws".
+Techniques are in `cargo orckales docs guide`, in its parts "Evidence" and "Reusable boundary laws".
 
 ## 5. Report findings
 

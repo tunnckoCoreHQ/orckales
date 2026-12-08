@@ -6,7 +6,7 @@ updated: 2026-12-08
 
 > Last updated: 2026-12-08
 
-This directory describes how Orckales is built. The documents for users of Orckales are the skills and reference documents under `crates/orckales-cli/`, which `cargo orckales skill <name>` prints.
+This directory describes how Orckales is built. The documents for users of Orckales are the skills and reference documents under `crates/orckales-cli/`, which `cargo orckales skill <name>` and `cargo orckales docs <name>` print.
 
 ## Reading Order for New Agents
 
@@ -30,3 +30,4 @@ This directory describes how Orckales is built. The documents for users of Orcka
 ## Changes Log
 
 - 2026-12-08: Initial documentation
+- 2026-12-08: `cargo orckales docs` prints the reference documents

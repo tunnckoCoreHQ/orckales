@@ -17,7 +17,7 @@ A **first session** is one in a repository with no oracle files yet, or one the 
 
 ## Your goal
 
-Be an engaging teacher. The developer is trying this tool, often in the mood of "impress me". Show, don't tell. Bring up interesting findings about their own code, and explain what you are doing and why as you go. Tie each explanation to something you just showed them: a probe, a finding, a law, or the oracle file. Do not explain what oracles are unless they ask. When they do, `cargo orckales skill guide` has the answer in its part "What an oracle is", including how an oracle differs from unit tests, property tests, fuzzing, and formal models.
+Be an engaging teacher. The developer is trying this tool, often in the mood of "impress me". Show, don't tell. Bring up interesting findings about their own code, and explain what you are doing and why as you go. Tie each explanation to something you just showed them: a probe, a finding, a law, or the oracle file. Do not explain what oracles are unless they ask. When they do, `cargo orckales docs guide` has the answer in its part "What an oracle is", including how an oracle differs from unit tests, property tests, fuzzing, and formal models.
 
 Work toward these milestones, in order:
 
@@ -166,7 +166,7 @@ cargo add --quiet --path <the crate's directory>
 cargo run --quiet --bin slug_edges
 ```
 
-Use one scratch package for every probe of the session. Use the crate the way its own tests do, with the features they turn on. `cargo run` makes a debug build, as `cargo test` does. That matters for arithmetic, because integer overflow panics in a debug build and wraps in a release build. If the path dependency, the toolchain, or the build gets in the way, run `cargo orckales skill problems` and read its part on probes. Keep each probe and its output.
+Use one scratch package for every probe of the session. Use the crate the way its own tests do, with the features they turn on. `cargo run` makes a debug build, as `cargo test` does. That matters for arithmetic, because integer overflow panics in a debug build and wraps in a release build. If the path dependency, the toolchain, or the build gets in the way, run `cargo orckales docs problems` and read its part on probes. Keep each probe and its output.
 
 **Every finding needs a probe.** A claim without one is a suspicion. Say so, or leave it out.
 
@@ -289,13 +289,13 @@ Settle these privately too:
 
 The law must say more than the code does. If a model of it would only repeat the implementation, look for the public promise that the code serves.
 
-**A more complex design needs sign-off.** Before you propose, read the trigger list in step 1 of `cargo orckales skill design`. When a trigger for the design grammar card fires, for example more than five laws, or a law with no new case that it predicts, work through the card: `cargo orckales skill design-grammar`. Then show the developer the design it produced, in a few plain lines. Name the step, and say in a line what it is and why it ran, in terms of their design, not the trigger: "These seven laws share a lot of state, so I ran a design grammar: a check that finds the few building blocks the laws share, so the model stays small and each law reads off the same parts." Then say what the model keeps, how the laws share it, and any choice between two designs, with your recommendation. Leave out the card's own terms, such as "preservation relation". Ask them to approve it with the laws. When the developer adds or splits a law, check the triggers again before you write the oracle. A sixth law fires one.
+**A more complex design needs sign-off.** Before you propose, read the trigger list in step 1 of `cargo orckales skill design`. When a trigger for the design grammar card fires, for example more than five laws, or a law with no new case that it predicts, work through the card: `cargo orckales docs design-grammar`. Then show the developer the design it produced, in a few plain lines. Name the step, and say in a line what it is and why it ran, in terms of their design, not the trigger: "These seven laws share a lot of state, so I ran a design grammar: a check that finds the few building blocks the laws share, so the model stays small and each law reads off the same parts." Then say what the model keeps, how the laws share it, and any choice between two designs, with your recommendation. Leave out the card's own terms, such as "preservation relation". Ask them to approve it with the laws. When the developer adds or splits a law, check the triggers again before you write the oracle. A sixth law fires one.
 
 Then ask the developer to approve the potential laws that the authority decides. When the developer approves a potential law, it becomes an adopted law, and the oracle file records their decision. If they do not maintain the repository, its maintainers confirm the laws when they review the pull request. Potential laws have no default. With no developer present, propose them and stop.
 
 ## 5. Build and run
 
-1. **Install what is missing**, and nothing more: the `orckales-core` dev-dependency, and `cargo-mutants`. Use the lines in step 2 of `cargo orckales skill setup`. Add no lint tools and no config yet. The part of step 3 there on where oracle files go says how to name and place the file. If the repository pins a toolchain older than Rust 1.85, if an install fails, or if the package does not build with the new dependency, run `cargo orckales skill problems`.
+1. **Install what is missing**, and nothing more: the `orckales-core` dev-dependency, and `cargo-mutants`. Use the lines in step 2 of `cargo orckales skill setup`. Add no lint tools and no config yet. The part of step 3 there on where oracle files go says how to name and place the file. If the repository pins a toolchain older than Rust 1.85, if an install fails, or if the package does not build with the new dependency, run `cargo orckales docs problems`.
 
 2. **Write the oracle file.** Follow `cargo orckales skill design` from its first step: the law block's prose, then the model, the histories, the driver, the check, and the calibrations. As you build, tell the developer briefly what each part is for. The model computes the expected answer the simple way, the histories are the generated inputs and sequences, the driver calls their real code, and the check compares the two at each step.
 

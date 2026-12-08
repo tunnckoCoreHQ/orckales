@@ -6,7 +6,7 @@ This is the complete list of requirements for an oracle that uses Orckales. The 
 
 It is adapted from version 1 of the `@tanstack/oracles` checklist (2026-11-10). The ids are the same, so a citation of an id names the same requirement in both. The last section lists every difference.
 
-Terms follow the glossary, which `cargo orckales skill glossary` prints.
+Terms follow the glossary, which `cargo orckales docs glossary` prints.
 
 ## How to read a requirement
 

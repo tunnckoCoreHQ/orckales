@@ -33,6 +33,8 @@ orckales/
 │   │   ├── src/
 │   │   │   ├── main.rs             # The commands
 │   │   │   ├── skill.rs            # `skill`: print, `--json`, `--write`
+│   │   │   ├── docs.rs             # `docs`: list, print, `--json`
+│   │   │   ├── document.rs         # What `skill` and `docs` share: a document and its output
 │   │   │   ├── lint.rs             # `lint`: runs `cargo dylint` with the oracle lints
 │   │   │   └── gaps/               # `gaps`: the gap check
 │   │   │       ├── mod.rs          # Arguments, the order of the run, exit codes
@@ -48,6 +50,7 @@ orckales/
 │   │   ├── references/             # The reference documents, built into the binary
 │   │   └── tests/
 │   │       ├── skill.rs            # `skill` through the real binary
+│   │       ├── docs.rs             # `docs` through the real binary
 │   │       ├── gaps.rs             # `gaps` through the real binary, on the weak fixture
 │   │       ├── lint.rs             # `lint` through the real binary (ignored by default)
 │   │       └── fixtures/
@@ -71,7 +74,8 @@ orckales/
 | `crates/orckales-core/src/evidence.rs` | The contract between the library and the binary: `Record`, `PROTOCOL`, `MARKER` |
 | `crates/orckales-cli/src/gaps/mod.rs` | The order of a gap check and its exit codes |
 | `crates/orckales-cli/src/gaps/classify.rs` | Which class a mutant gets, and the message of each gap |
-| `crates/orckales-cli/src/skill.rs` | The list of skills and reference documents in the binary |
+| `crates/orckales-cli/src/skill.rs` | The list of skills in the binary |
+| `crates/orckales-cli/src/docs.rs` | The list of reference documents in the binary |
 | `crates/orckales-cli/references/glossary.md` | The terms. The root `GLOSSARY.md` links to it |
 | `crates/orckales-lints/src/lib.rs` | What an oracle file is, and the four lints |
 | `examples/demo/tests/slug_oracle.rs` | A whole property over a pure function, with a work bound |
@@ -84,7 +88,9 @@ orckales/
 - `orckales-lints` depends on neither. It finds oracle files by their text.
 - `examples/demo` and the fixtures under `crates/orckales-cli/tests/fixtures` depend on `orckales-core` by path. The production code of the demo uses it with `default-features = false`.
 - In `orckales-cli/src/gaps`, only `protocol.rs` prints output lines, and only `process.rs` starts long child processes.
+- Every command of `orckales-cli` names its exit codes with the constants of `gaps/protocol.rs`. `skill.rs` and `docs.rs` print through `document.rs`, which ends the command with the exit code 141 when the reader of the output is gone.
 
 ## Changes Log
 
 - 2026-12-08: Initial documentation
+- 2026-12-08: `docs.rs` and `document.rs` for the `docs` command, and one set of exit code names
