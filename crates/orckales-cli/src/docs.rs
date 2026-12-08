@@ -7,7 +7,7 @@ use crate::document::{Document, print, print_json};
 use crate::gaps::protocol::{EXIT_REFUSED, exit};
 
 /// Each reference document: its name, what it is, and its text.
-const REFERENCES: [(&str, &str, &str); 13] = [
+const REFERENCES: [(&str, &str, &str); 15] = [
     (
         "glossary",
         "The terms of oracle testing, one meaning each",
@@ -32,6 +32,16 @@ const REFERENCES: [(&str, &str, &str); 13] = [
         "gaps",
         "The gap check: its flags, output lines, classes, files, and exit codes",
         include_str!("../references/gaps.md"),
+    ),
+    (
+        "law-block",
+        "How to write the law block that opens an oracle file",
+        include_str!("../references/law-block.md"),
+    ),
+    (
+        "law-worksheet",
+        "The worksheet that takes a few examples to one potential law",
+        include_str!("../references/law-worksheet.md"),
     ),
     (
         "model-styles",

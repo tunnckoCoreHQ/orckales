@@ -14,17 +14,17 @@ Orckales tests Rust code against laws. A law is a promise of the code that a rea
 
 A property holds the law record (statement, authority, limits), the production code it answers for (`owns`), the histories, and the oracle. `oracle_property!` turns it into one `#[test]`. The runtime builds on proptest, so histories are strategies and failures shrink. The gap check builds on cargo-mutants.
 
-This skill is the entry point. It names the other skills and the commands. Run the command of the skill that fits the task, and follow what it prints.
+This skill is the entry point. Find the row that fits the task, run its command, read what it prints in full, and follow it.
 
 ## Skills
 
-| Task | Command |
+| When | Run |
 | --- | --- |
-| Try Orckales in a repository, or find where an oracle would help. It probes the real API, proposes laws, and builds the first oracle with the developer. | `cargo orckales skill explore` |
-| Write a new oracle from approved laws, repair an oracle, or change production code that an oracle owns. | `cargo orckales skill design` |
-| Finish setting up a repository: the dependency, the lints, the agent instructions, the skill pointers, and the first gap check. | `cargo orckales skill setup` |
-| Review oracle work: does the oracle enforce its law, and is it the right law. | `cargo orckales skill review` |
-| Judge the findings of a review, and close each confirmed bug oracle first. | `cargo orckales skill evaluate-review` |
+| The repository has no oracle yet, someone asks where an oracle would help, or someone asks to explore an area | `cargo orckales skill explore` |
+| You create or change an oracle, or change production code that an oracle owns | `cargo orckales skill design` |
+| The repository adopts or upgrades Orckales, or the developer wants to keep the work of a first session | `cargo orckales skill setup` |
+| You review oracle work | `cargo orckales skill review` |
+| Review findings arrive | `cargo orckales skill evaluate-review` |
 
 A repository with no oracle starts with explore, then setup. Each later oracle or change uses design, then review, then evaluate-review.
 
@@ -34,7 +34,7 @@ A repository with no oracle starts with explore, then setup. Each later oracle o
 | --- | --- |
 | `cargo test` | Runs every property. A failure prints the law, the minimal counterexample, and a `replay:` line. |
 | `PROPTEST_RNG_SEED=<n> cargo test -p <package> -- --exact <test>` | Replays a random campaign. The failure prints this line with its seed. |
-| `cargo orckales gaps` | Runs cargo-mutants on the owned code and reports each change that no law rejects. Run `cargo orckales docs gaps` before you read its output. |
+| `cargo orckales gaps` | Runs cargo-mutants on the owned code and reports each change that no law rejects. Run `cargo orckales docs gaps` before you run it or read its output. |
 | `cargo orckales lint` | Runs the oracle lints through `cargo dylint`. |
 | `cargo orckales skill <name>` | Prints one skill. |
 | `cargo orckales skill --json` | Prints every skill as one line of JSON each. With a name, it prints that skill only. |
@@ -43,28 +43,22 @@ A repository with no oracle starts with explore, then setup. Each later oracle o
 | `cargo orckales docs <name>` | Prints one reference document. |
 | `cargo orckales docs --json` | Prints every reference document as one line of JSON each. With a name, it prints that document only. |
 
-## Install
-
-Nothing is on crates.io. Install from the repository at the tag of the release:
-
-```sh
-cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli
-cargo install --locked cargo-mutants
-cargo install --locked cargo-dylint dylint-link
-```
-
-The last line is for `cargo orckales lint` only. `cargo orckales skill setup` has the `Cargo.toml` lines and where oracle files go.
+The install lines for the library, `cargo-mutants`, and the lint tools are under "Install the release" in `cargo orckales skill setup`.
 
 ## Reference documents
+
+Print one with `cargo orckales docs <name>`.
 
 | Name | Read it when |
 | --- | --- |
 | `glossary` | A term is not clear. Each term has one meaning. |
 | `checklist` | You need a requirement. It is the complete list, by id. |
-| `guide` | You want to know what an oracle is, how to start, and which techniques make an oracle strong. |
-| `api` | You write code against `orckales-core`. |
+| `api` | You write code against `orckales-core`, or need a whole oracle file and where it goes. |
 | `gaps` | You run the gap check or read its report. |
+| `law-block` | You write or rewrite the law block of an oracle file. |
+| `law-worksheet` | You work out a potential law before you propose it. |
 | `model-styles` | You choose a style for the model. Each style has an example. |
+| `guide` | You need a technique that makes an oracle strong, or must say what an oracle is. |
 | `problems` | A command fails, or the tools do something you did not expect. |
 
 Six more documents are cards. A card is a reasoning aid for one uncertainty, and it adds no requirement.
@@ -78,11 +72,9 @@ Six more documents are cards. A card is a reasoning aid for one uncertainty, and
 | `law-restructuring` | Should these laws be merged, split, replaced, or removed? |
 | `design-grammar` | Is this model the smallest one that keeps the law? |
 
-Print one with `cargo orckales docs <name>`.
-
 ## Rules that hold in every task
 
-- Production output is evidence, never authority. The authority of a law is a contract document or a recorded decision.
-- The model never calls production, and the driver never judges.
-- A gap is not accepted. Close it with an observation, a law, a history, or a work bound, or remove the code.
+- Production output is evidence. The authority of a law is a contract document or a recorded decision.
+- The model predicts without production, and only the check judges.
+- Close every gap: with an observation, a law, a history, or a work bound, or by removing the code.
 - An oracle file holds properties only. Plain tests live in other files.

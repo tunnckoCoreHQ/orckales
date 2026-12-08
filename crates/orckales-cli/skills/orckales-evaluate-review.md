@@ -7,14 +7,16 @@ description: Evaluate a review of oracle work done with Orckales. Use when revie
 
 Use a review to close the class of bug it reveals, not only the reported case. A passing reproduction or a complete ledger is a diagnosis. Closure needs an oracle that rejects the original behavior and its neighbors.
 
-Read this skill in full. Before you edit any oracle, run `cargo orckales skill design` and read it. Use the terms of the glossary in the ledger and the report. `cargo orckales docs glossary` prints it.
+Do the steps in order. Each step ends with a line that starts with "Done when". Go on only when that line is true.
+
+Before you edit any oracle, run `cargo orckales skill design` and read it in full. Use the terms of `cargo orckales docs glossary` in the ledger and the report.
 
 ## 1. Write the ledger first
 
-Before you test or edit anything, write an append-only ledger of the raw review in a scratch file for this task. Do not commit it unless the developer asks.
+Before you test or edit anything, write an append-only ledger of the raw review in a scratch file for this task. The ledger is lossless: every item of the review is in it, and stays in it. Commit it only if the developer asks.
 
 - Give every item a stable id in source order: each finding, footnote, capped item, non-blocking comment, and testing idea.
-- Keep the original claim and the proposed fix. Do not merge overlapping items. Cross-reference them.
+- Keep the original claim and the proposed fix. Keep overlapping items apart, and cross-reference them.
 - Record the file and line, the severity, and the commit you check against.
 
 For every item, keep three judgments apart:
@@ -37,6 +39,8 @@ There is no `skip`.
 
 Deferral is rare. A confirmed, in-scope defect stays `confirmed-open` until it is fixed, unless the developer agrees to postpone it. A deferral records the open work, why it cannot be done now, the remaining risk, an owner, and the condition for resuming.
 
+**Done when** every item of the raw review is in the ledger with its id, its original claim, its proposed fix, its file and line, its severity, and the commit you check against.
+
 ## 2. Sort the findings
 
 For each confirmed behavioral finding, decide which kind it is.
@@ -46,7 +50,9 @@ For each confirmed behavioral finding, decide which kind it is.
 
 A finding can contain both. Fix the enforcement part, and present the law question.
 
-An enforcement gap reuses the adopted law, so step 1 of `cargo orckales skill design` does not stop for it. Name the law in the ledger and the evidence.
+An enforcement gap reuses the adopted law, so "Settle the laws" in `cargo orckales skill design` does not stop for it. Name the law in the ledger and the evidence.
+
+**Done when** every confirmed behavioral finding is sorted as an enforcement gap, a law change, or both, and each law change is with the developer.
 
 ## 3. Plan the oracle changes for the whole review
 
@@ -58,6 +64,8 @@ Before you work on single findings, look at all of them together. Findings that 
 4. Make those changes first. Run the extended oracle on **unchanged** production with `cargo test -p <package> -- --exact <test>`. Record which findings it reproduces (RED), which it misses, and any new counterexamples. A miss is a gap in the plan, so revise the plan.
 5. Then fix production, with the extended oracle as feedback on all findings at once.
 
+**Done when** the extended oracle reproduced every confirmed enforcement gap on unchanged production, before any production fix.
+
 ## 4. Turn each bug into a family
 
 A reviewer's bug shows one history. The oracle must cover the family it belongs to.
@@ -67,9 +75,11 @@ A reviewer's bug shows one history. The oracle must cover the family it belongs 
 - **Search the neighbors.** Run the extended oracle and look for related failures that the reviewer did not report. Record each one as a separate ledger item.
 - **Keep a nearby passing case.** A history close to the bug that must still pass, such as the same operations in a legal order. It stops the repair from rejecting valid behavior.
 
+**Done when** each confirmed bug has its causal sentence, a second failing history that you ran, a grammar dimension or constructed history that keeps the condition, the original history as a `.fixed(...)` history, and a nearby passing case.
+
 ## 5. Use the right evidence
 
-Do not accept or reject a behavioral claim from reading code alone.
+Accept or reject each behavioral claim by its evidence. Reading the code alone decides nothing.
 
 | Claim | Evidence |
 | --- | --- |
@@ -84,15 +94,17 @@ Reach counts come from `cargo test -p <package> -- --exact <test> --nocapture`, 
 
 If the current code passes, check whether the review targeted an older commit, missed a precondition, or found a bug that a later change turned into another one. Mark a claim `refuted` only when a probe reaches the same path and every stated precondition, and disproves it. Otherwise ask the reviewer for the smallest failing history.
 
-For each confirmed bug:
+For each confirmed bug, follow "To fix a defect" in `cargo orckales skill design`:
 
 1. Show RED. The extended oracle fails on unchanged production with a `failure: law "<name>"` line under the adopted law.
 2. Make the simplest production change that enforces the law across its histories.
 3. Show GREEN. The same oracle and its neighbors pass.
 4. Keep the defect's wrong answer as a calibration, and show that its law rejects it.
-5. Run the gap check on the owned code, and close every gap (step 8 of `cargo orckales skill design`).
+5. Run the gap check on the owned code, and close every gap, as "Close every gap" there says.
 
 Mark the item `fixed-now` only when the repair and the oracle coverage are both complete. If only the reported history is fixed, keep the class open.
+
+**Done when** every claim has the evidence of its row, and every confirmed bug has its RED, its GREEN, its calibration, and a gap check.
 
 ## 6. Account for the whole law
 
@@ -107,6 +119,8 @@ A missing link is open work. A neighboring green test does not supply it.
 
 If the branch moves during the evaluation, mark earlier evidence stale and rerun the affected items on the new commit.
 
+**Done when** each law that the review touched has its four answers, on the current commit.
+
 ## 7. Audit for losses
 
 Before the final report:
@@ -116,6 +130,8 @@ Before the final report:
 3. Compare each item with the final diff.
 4. Recheck every law and sibling failure against the final model, histories, driver, checkpoints, and calibrations.
 5. Check the totals. The count of raw items equals the sum of `fixed-now`, `confirmed-open`, `stale`, `refuted`, `accepted-design`, `design-decision`, and `duplicate`, plus any agreed deferral.
+
+**Done when** the two totals are equal.
 
 ## 8. Report
 
@@ -135,3 +151,5 @@ If the developer asks whether the pull request is ready, give a separate verdict
 - `not assessed`
 
 A complete ledger and a green run do not make a pull request ready.
+
+**Done when** the report has its five parts, with the law changes that need a decision first.
