@@ -31,6 +31,9 @@ const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
 const HASH_PRIME: u64 = 0x0100_0000_01b3;
 const RECORD_TEXT_LIMIT: usize = 1200;
 const DETERMINISM_SAMPLES: u64 = 3;
+/// A whole number above zero in this environment variable multiplies the run
+/// budget of the random campaign, for a longer campaign with no code change.
+const RUNS_MULTIPLIER_ENV: &str = "ORCKALES_RUNS_MULTIPLIER";
 
 /// Where a property is declared. `oracle_property!` fills it in.
 pub struct Site {
@@ -73,6 +76,8 @@ pub fn run<O: Oracle>(property: Calibrated<O>, site: Site) {
 pub(crate) struct Settings {
     /// The seed of the random campaign, from `PROPTEST_RNG_SEED`.
     pub(crate) seed: Option<u64>,
+    /// The text of `ORCKALES_RUNS_MULTIPLIER`, when it is set.
+    pub(crate) runs_multiplier: Option<String>,
     pub(crate) evidence: bool,
     pub(crate) baseline: Option<PathBuf>,
 }
@@ -83,6 +88,8 @@ impl Settings {
             seed: std::env::var("PROPTEST_RNG_SEED")
                 .ok()
                 .and_then(|seed| seed.parse().ok()),
+            runs_multiplier: std::env::var_os(RUNS_MULTIPLIER_ENV)
+                .map(|text| text.to_string_lossy().into_owned()),
             evidence: std::env::var_os(EVIDENCE_ENV).is_some(),
             baseline: std::env::var_os(BASELINE_ENV).map(PathBuf::from),
         }
@@ -240,6 +247,13 @@ pub(crate) fn execute<O: Oracle>(
             return ledger.units;
         }
     }
+    let runs_multiplier = match runs_multiplier(settings) {
+        Ok(runs_multiplier) => runs_multiplier,
+        Err(problem) => {
+            ledger.refuse(problem);
+            return ledger.units;
+        }
+    };
 
     let mutant = settings.baseline.is_some();
     let runner = Runner {
@@ -247,6 +261,7 @@ pub(crate) fn execute<O: Oracle>(
         site,
         mutant,
         persist: !mutant && !settings.evidence,
+        runs_multiplier,
     };
     match &property.histories.source {
         Source::Generated(generated) => {
@@ -361,6 +376,9 @@ struct Runner<'a, O: Oracle> {
     /// not: a file that one mutant writes would change the histories of the
     /// next mutant.
     persist: bool,
+    /// How many times its run budget the random campaign runs. A fixed-seed
+    /// campaign keeps its budget, so it runs the same histories on every run.
+    runs_multiplier: u32,
 }
 
 impl<O: Oracle> Runner<'_, O> {
@@ -368,6 +386,10 @@ impl<O: Oracle> Runner<'_, O> {
         let name = match route {
             Route::FixedSeed => format!("fixed seed {seed}"),
             _ => "random seed".to_string(),
+        };
+        let runs = match route {
+            Route::RandomSeed => generated.runs.saturating_mul(self.runs_multiplier),
+            _ => generated.runs,
         };
 
         let persistence: Option<Box<dyn FailurePersistence>> =
@@ -379,7 +401,7 @@ impl<O: Oracle> Runner<'_, O> {
                 None
             };
         let config = Config {
-            cases: generated.runs,
+            cases: runs,
             rng_seed: RngSeed::Fixed(seed),
             source_file: Some(self.site.file),
             failure_persistence: persistence,
@@ -895,6 +917,21 @@ fn random_seed() -> u64 {
     std::collections::hash_map::RandomState::new()
         .build_hasher()
         .finish()
+}
+
+/// The multiplier of the run budget of the random campaign: 1 unless
+/// `ORCKALES_RUNS_MULTIPLIER` holds a whole number above zero.
+fn runs_multiplier(settings: &Settings) -> Result<u32, String> {
+    let Some(text) = &settings.runs_multiplier else {
+        return Ok(1);
+    };
+
+    match text.parse::<u32>() {
+        Ok(multiplier) if multiplier > 0 => Ok(multiplier),
+        _ => Err(format!(
+            "`{RUNS_MULTIPLIER_ENV}` is \"{text}\"; it must be a whole number above zero"
+        )),
+    }
 }
 
 /// The work of each unit of this property in the baseline, when the run is a

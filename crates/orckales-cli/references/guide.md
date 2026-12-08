@@ -214,6 +214,7 @@ Use the same tag for `orckales-core` and for `orckales-cli`. The gap check refus
 | Run one property | `cargo test -p <package> -- --exact <test>` |
 | See the units and the reach counts of a passing test | `cargo test -p <package> -- --nocapture` |
 | Replay a random campaign | `PROPTEST_RNG_SEED=<n> cargo test -p <package> -- --exact <test>` |
+| Run a longer random campaign | `ORCKALES_RUNS_MULTIPLIER=<n> cargo test` |
 | Find the gaps | `cargo orckales gaps -p <package>` |
 | Run the oracle lints | `cargo orckales lint -p <package>` |
 | Print a skill | `cargo orckales skill <name>` |

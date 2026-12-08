@@ -86,6 +86,7 @@ fn doubling(production: fn(u32) -> u32) -> Calibrated<Doubling> {
 fn settings() -> Settings {
     Settings {
         seed: Some(11),
+        runs_multiplier: None,
         evidence: true,
         baseline: None,
     }
@@ -584,6 +585,7 @@ fn a_mutant_that_only_does_more_work_fails_under_the_work_bound() {
     let baseline = baseline_file(&directory, &property);
     let mutant_run = Settings {
         seed: Some(11),
+        runs_multiplier: None,
         evidence: true,
         baseline: Some(baseline),
     };
@@ -810,6 +812,7 @@ fn a_mutant_run_over_a_failing_call_sequence_reports_the_law() {
     let baseline = baseline_file(&directory, &stack_order(false));
     let mutant_run = Settings {
         seed: Some(11),
+        runs_multiplier: None,
         evidence: true,
         baseline: Some(baseline),
     };
@@ -904,4 +907,34 @@ fn a_sequence_written_by_hand_owes_the_preconditions_of_its_grammar() {
         "{:?}",
         failed[1].detail
     );
+}
+
+#[test]
+fn the_runs_multiplier_lengthens_the_random_campaign_only() {
+    let multiplied = |text: &str| Settings {
+        runs_multiplier: Some(text.to_string()),
+        ..settings()
+    };
+
+    let longer = units(&doubling(|x| x * 2), &multiplied("3"));
+    assert!(failed(&longer).is_empty(), "{:?}", failed(&longer));
+    assert_eq!(unit(&longer, "random seed").histories, 150);
+    assert_eq!(unit(&longer, "fixed seed 1").histories, 50);
+
+    for text in ["0", "-2", "1.5", "three", ""] {
+        let refused = units(&doubling(|x| x * 2), &multiplied(text));
+
+        assert_eq!(refused.len(), 1);
+        assert_eq!(refused[0].unit, "registration");
+        assert_eq!(refused[0].outcome, Outcome::Framework);
+        assert_eq!(
+            refused[0].detail.as_deref(),
+            Some(
+                format!(
+                    "`ORCKALES_RUNS_MULTIPLIER` is \"{text}\"; it must be a whole number above zero"
+                )
+                .as_str()
+            )
+        );
+    }
 }

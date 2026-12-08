@@ -223,6 +223,7 @@ If you cannot find a witness, look for a simpler representation before you add m
 - **Start `runs` at its default of 100** for a fast driver, and set `.runs(25)` to `.runs(50)` for a slow one.
 - **Keep it fast.** The gap check builds the package and runs the tests of the owning properties once for each mutant, so oracle time multiplies. Aim for each oracle file to finish in a few seconds in a normal run. Lower `runs` before you remove a dimension.
 - **Read the reach counts.** `cargo test -p <package> -- --exact <test> --nocapture` prints one line per unit, with how many histories entered each state. If a measured state is rare, add a constructed history or change the strategy's weights. Do not only add runs.
+- **Run a longer random campaign with `ORCKALES_RUNS_MULTIPLIER=<n> cargo test`**, locally or on a schedule. Do not raise `runs` in the file for it. The variable multiplies the run budget of the random campaign only, so each fixed-seed campaign runs the same histories as before.
 - **Lowering `runs` or `bases`, removing a fixed seed, or removing a constructed history is a weakening.** Give its reason in the change.
 
 Techniques are in the guide's part on histories.

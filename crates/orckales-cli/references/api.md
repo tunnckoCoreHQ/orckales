@@ -312,7 +312,7 @@ A property runs as units, in this order. Each unit prints one line: `orckales: <
 | `fixed seed <n>` | fixed seed | One campaign of `runs` generated histories for each fixed seed. |
 | `constructed: <name>` | fixed history | The constructed history over each base. Every one must enter its states. |
 | `fixed: <name>` | fixed history | The fixed history. |
-| `random seed` | random seed | One campaign with a new seed, or with `PROPTEST_RNG_SEED`. |
+| `random seed` | random seed | One campaign with a new seed, or with `PROPTEST_RNG_SEED`. It runs `runs` histories, times `ORCKALES_RUNS_MULTIPLIER` when that is set. |
 | `enumerated` | case | Every history of an enumerated source. |
 | `calibration: <name>` | calibration | The clean run, then the wrong answer. |
 | `determinism` | calibration | Sampled histories run twice. The traces and the work counts must be the same. |
@@ -344,5 +344,6 @@ The `failure:` line is a law, `a driver crash`, `a model crash`, `a reach failur
 | Variable | Effect |
 | --- | --- |
 | `PROPTEST_RNG_SEED=<n>` | The seed of the random campaign. A failure of that campaign prints it in its `replay:` line. |
+| `ORCKALES_RUNS_MULTIPLIER=<n>` | A whole number above zero. It multiplies the run budget of the random campaign of every property, for a longer campaign with no code change. A fixed-seed campaign keeps its budget, so it runs the same histories on every run. Any other value fails every property in its `registration` unit. |
 | `ORCKALES_EVIDENCE` | Set by the gap check. Each property writes its records to stderr on lines that start with `orckales-evidence: `. |
 | `ORCKALES_BASELINE` | Set by the gap check in a mutant run. It names the file of baseline records for the work bound. |

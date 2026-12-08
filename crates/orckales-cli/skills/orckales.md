@@ -34,6 +34,7 @@ A repository with no oracle starts with explore, then setup. Each later oracle o
 | --- | --- |
 | `cargo test` | Runs every property. A failure prints the law, the minimal counterexample, and a `replay:` line. |
 | `PROPTEST_RNG_SEED=<n> cargo test -p <package> -- --exact <test>` | Replays a random campaign. The failure prints this line with its seed. |
+| `ORCKALES_RUNS_MULTIPLIER=<n> cargo test` | Runs the random campaign of every property with `<n>` times its run budget. |
 | `cargo orckales gaps` | Runs cargo-mutants on the owned code and reports each change that no law rejects. Run `cargo orckales docs gaps` before you read its output. |
 | `cargo orckales lint` | Runs the oracle lints through `cargo dylint`. |
 | `cargo orckales skill <name>` | Prints one skill. |

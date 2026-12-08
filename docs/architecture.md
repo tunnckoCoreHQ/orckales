@@ -39,7 +39,8 @@ oracle_property!(name, property)
     → fixed seed <n>        one proptest campaign for each fixed seed
     → constructed: <name>   the constructed history over each base, with reach
     → fixed: <name>         each fixed history
-    → random seed           one campaign with a new seed or PROPTEST_RNG_SEED
+    → random seed           one campaign with a new seed or PROPTEST_RNG_SEED,
+                            its run budget times ORCKALES_RUNS_MULTIPLIER
     → calibration: <name>   the clean run, then the wrong answer
     → determinism           sampled histories run twice
   ← panic with the law record and each failing unit
@@ -121,3 +122,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-08: Initial documentation
 - 2026-12-08: The reference documents have their own command, by ADR-0007
 - 2026-12-08: A hand-written `Sequence` that breaks a precondition fails its history as a framework error
+- 2026-12-08: `ORCKALES_RUNS_MULTIPLIER` multiplies the run budget of the random campaign

@@ -126,7 +126,7 @@ No requirement here can be met by declaring something out of reach.
 
 - **Trigger.** An important generated property.
 - **Obligation.** The same property, generators, driver, check, and budget MUST run with fixed seeds and without a seed, and a failure MUST be replayable directly.
-- **Runtime.** Enforced. A generated property runs one campaign for each fixed seed and one random campaign, with the same strategy, check, and run budget. A property with no fixed seed, or with `runs` of 0, is refused. A failure prints a `replay:` line, and the line of the random campaign carries its seed as `PROPTEST_RNG_SEED`. The determinism check fails a property whose history gives two different traces, because a failure of that property would not replay.
+- **Runtime.** Enforced. A generated property runs one campaign for each fixed seed and one random campaign, with the same strategy, check, and run budget. The variable `ORCKALES_RUNS_MULTIPLIER` multiplies the run budget of the random campaign only. A property with no fixed seed, or with `runs` of 0, is refused. A failure prints a `replay:` line, and the line of the random campaign carries its seed as `PROPTEST_RNG_SEED`. The determinism check fails a property whose history gives two different traces, because a failure of that property would not replay.
 - **Lint.** The lint `orckales_raw_proptest` reports `proptest! { }`, `prop_state_machine! { }`, and a hand-made `TestRunner` in an oracle file. Generated tests go through `oracle_property!`, which carries the law record, the calibrations, and reach.
 
 ### ORC-008: Stateful-model minimality
