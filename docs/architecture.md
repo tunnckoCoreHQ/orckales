@@ -151,9 +151,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-08: Initial documentation
 - 2026-12-08: The reference documents have their own command, by ADR-0007
 - 2026-12-08: `cargo_mutants.rs` and `ownership.rs` in the gap check, one run for each owner, and the baseline file under `evidence.rs`
-- 2026-12-09: The runtime is the folder `run/`: `judge.rs` for one history, `units.rs` for the units, `report.rs` for the records and the failure report
-- 2026-12-09: The route `no history` of the units `registration` and `work bound`
-- 2026-12-09: `Outcome::Violation` holds the law of a unit record
-- 2026-12-09: The class `excluded` is about hidden code and not about a mutant
-- 2026-12-09: `OutDirectory` in the key abstractions
-- 2026-12-09: `Line` and `Output` in the key abstractions
+- 2026-12-09: The runtime as the folder `run/`, the route `no history`, the law of a violation in `Outcome`, the class `excluded`, and `OutDirectory`, `Line`, and `Output` in the key abstractions

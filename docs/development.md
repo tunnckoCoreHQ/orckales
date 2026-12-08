@@ -60,5 +60,4 @@ To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` 
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: The reference documents are listed in `docs.rs`, and the test of `document.rs` checks the commands that a document names
-- 2026-12-09: What to remove before the publish dry run after a change to `orckales-core`
-- 2026-12-09: The convention for an output line of the gap check
+- 2026-12-09: What to remove before the publish dry run after a change to `orckales-core`, and the convention for an output line of the gap check

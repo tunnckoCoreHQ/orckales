@@ -64,7 +64,7 @@ Every line starts with `orckales: <kind>`. The lines of one failing unit are ind
 | --- | --- | --- |
 | `config` | First. | `package <name>, seed <n>, out <dir>` |
 | `baseline` | Once for each oracle file, then once for all. | `pass <file>: <n> properties, <u> units`, or `fail <file>: <k> of <n> properties fail`, then `all <n> oracle files pass` or `<k> of <n> oracle files failed (provisional)` |
-| `note` | Before the mutants run. | `unowned <place> L<line> <change>`, an `owns` path that no mutant is in, or `<n> mutants of probe-only code are left out` |
+| `note` | Before the mutants run. | `unowned <place> L<line> <change>`, an `owns` path that no mutant is in, `<n> mutants of probe-only code are left out`, or `cannot read <file> as Rust source, so no call from it is followed: <reason>` |
 | `excluded` | Before the mutants run. | `<place> L<line> <id> mutants::skip` for an attribute that hides owned code. |
 | `blocked` | Before the mutants run. | `<place> L<line> <id> <change>` for a mutant whose owners all fail in the baseline. |
 | `progress` | After each mutant. | `<done>/<total> <class> <id> <change>` |

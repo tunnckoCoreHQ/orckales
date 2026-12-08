@@ -117,9 +117,4 @@ orckales/
 - 2026-12-08: Initial documentation
 - 2026-12-08: `docs.rs` and `document.rs` for the `docs` command, and one set of exit code names
 - 2026-12-09: `cargo_mutants.rs` and `ownership.rs` in the gap check, `source.rs` and the fixtures `scoped` and `calls` in the tree, `clippy.toml` of `orckales-cli`
-- 2026-12-09: The runtime is the folder `run/`, with one file for each of its three jobs
-- 2026-12-09: `HistoryRef::select` is the one lookup of the history that a `HistoryRef` names
-- 2026-12-09: `evidence.rs` owns the rule that only a violation names a law
-- 2026-12-09: `evidence.rs` owns `Fnv1a`, the one hash of the trace hashes and of the ids of the gap check
-- 2026-12-09: `out.rs` in the gap check, the one owner of the names in the out directory
-- 2026-12-09: `protocol.rs` is the one owner of the text of an output line
+- 2026-12-09: The folder `run/` of the runtime, `HistoryRef::select`, `Fnv1a` and the law of a violation in `evidence.rs`, and `out.rs` and `protocol.rs` as the owners of the out directory and of the output lines
