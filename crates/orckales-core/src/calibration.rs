@@ -1,5 +1,6 @@
 use std::ops::Deref;
 
+use crate::histories::{Constructed, Generated, Histories, Source};
 use crate::oracle::Oracle;
 use crate::property::Property;
 use crate::trace::{Observer, Trace};
@@ -13,6 +14,32 @@ pub enum HistoryRef {
     Fixed(&'static str),
     /// An enumerated history, by index.
     Enumerated(usize),
+}
+
+pub(crate) enum Selected<'a, H> {
+    Constructed(&'a Generated<H>, &'a Constructed<H>),
+    Stored(&'a H),
+}
+
+impl HistoryRef {
+    pub(crate) fn select<H>(self, histories: &Histories<H>) -> Option<Selected<'_, H>> {
+        match (&histories.source, self) {
+            (Source::Generated(generated), HistoryRef::Constructed(name)) => generated
+                .constructed
+                .iter()
+                .find(|constructed| constructed.name == name)
+                .map(|constructed| Selected::Constructed(generated, constructed)),
+            (Source::Generated(generated), HistoryRef::Fixed(name)) => generated
+                .fixed
+                .iter()
+                .find(|fixed| fixed.name == name)
+                .map(|fixed| Selected::Stored(&fixed.history)),
+            (Source::Enumerated(histories), HistoryRef::Enumerated(index)) => {
+                histories.get(index).map(Selected::Stored)
+            }
+            _ => None,
+        }
+    }
 }
 
 type Corrupt<H> = Box<dyn Fn(&Trace, &H) -> Option<Trace>>;

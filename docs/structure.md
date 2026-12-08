@@ -21,7 +21,7 @@ orckales/
 │   │       ├── oracle.rs           # The `Oracle` trait: model, driver, check, reached
 │   │       ├── property.rs         # `Property`, `Law`, and the rules a property must meet
 │   │       ├── histories.rs        # `Histories`: generated and enumerated sources, states
-│   │       ├── calibration.rs      # `Calibrated`, `HistoryRef`, the calibrate methods
+│   │       ├── calibration.rs      # `Calibrated`, `HistoryRef` and the history it selects, the calibrate methods
 │   │       ├── sequence.rs         # `Sequence` and `sequences`, on proptest-state-machine
 │   │       ├── trace.rs            # `Observer`, `Trace`, `Observation`, `caught`
 │   │       ├── verdict.rs          # `Verdict`, `Violation`, `differs`, `violation`
@@ -100,6 +100,7 @@ orckales/
 - `orckales-cli` depends on `orckales-core` with the `evidence` feature only. It reads records, and it never runs an oracle.
 - `orckales-lints` depends on neither. It finds oracle files by their text.
 - `examples/demo` and the fixtures under `crates/orckales-cli/tests/fixtures` depend on `orckales-core` by path. The production code of the demo uses it with `default-features = false`.
+- Only `HistoryRef::select` in `calibration.rs` finds the history that a `HistoryRef` names. `property.rs` asks it whether a calibration selects a history, and `run/units.rs` asks it for the history to corrupt.
 - In `orckales-core/src/run`, only `judge.rs` calls the model, the driver, and the check of an oracle. `units.rs` runs the units and writes no record. `report.rs` turns a finished unit into its record and into the failure report. `mod.rs` joins the three behind `run`.
 - In `orckales-cli/src/gaps`, only `protocol.rs` prints output lines, and only `process.rs` starts child processes. A child that ends at once goes through `process::output`, so an interrupt is the reason a run stops, and never the failure of the child that the interrupt ended.
 - Only `gaps/cargo_mutants.rs` knows the flags, the files, and the exit codes of cargo-mutants. `campaign.rs` decides which mutants each owner tests and when a mutant has every result.
@@ -113,3 +114,4 @@ orckales/
 - 2026-12-08: `docs.rs` and `document.rs` for the `docs` command, and one set of exit code names
 - 2026-12-09: `cargo_mutants.rs` and `ownership.rs` in the gap check, `source.rs` and the fixtures `scoped` and `calls` in the tree, `clippy.toml` of `orckales-cli`
 - 2026-12-09: The runtime is the folder `run/`, with one file for each of its three jobs
+- 2026-12-09: `HistoryRef::select` is the one lookup of the history that a `HistoryRef` names

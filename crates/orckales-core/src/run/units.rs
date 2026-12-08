@@ -10,7 +10,7 @@ use proptest::test_runner::{
     TestRunner,
 };
 
-use crate::calibration::{Calibrated, Calibration, HistoryRef, Wrong};
+use crate::calibration::{Calibrated, Calibration, HistoryRef, Selected, Wrong};
 use crate::evidence::{self, Record, Route, WORK_BOUND};
 use crate::histories::{Constructed, Fixed, Generated, Source};
 use crate::oracle::Oracle;
@@ -510,28 +510,15 @@ impl<O: Oracle> Runner<'_, O> {
     }
 
     fn select(&self, history: HistoryRef) -> Result<O::History, Failure> {
-        let unknown = || Failure::new(Kind::Calibration, format!("{history:?} is not a history"));
-
-        match (&self.property.histories.source, history) {
-            (Source::Generated(generated), HistoryRef::Constructed(name)) => {
-                let constructed = generated
-                    .constructed
-                    .iter()
-                    .find(|constructed| constructed.name == name)
-                    .ok_or_else(unknown)?;
-
+        match history.select(&self.property.histories) {
+            Some(Selected::Constructed(generated, constructed)) => {
                 self.build(generated, constructed, 0)
             }
-            (Source::Generated(generated), HistoryRef::Fixed(name)) => generated
-                .fixed
-                .iter()
-                .find(|fixed| fixed.name == name)
-                .map(|fixed| fixed.history.clone())
-                .ok_or_else(unknown),
-            (Source::Enumerated(histories), HistoryRef::Enumerated(index)) => {
-                histories.get(index).cloned().ok_or_else(unknown)
-            }
-            _ => Err(unknown()),
+            Some(Selected::Stored(history)) => Ok(history.clone()),
+            None => Err(Failure::new(
+                Kind::Calibration,
+                format!("{history:?} is not a history"),
+            )),
         }
     }
 
