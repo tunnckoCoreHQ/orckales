@@ -114,6 +114,13 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - **Used by**: `campaign.rs` and `report.rs`.
 - **Why it matters**: only `killed` and `unviable` are not gaps. The order of the tests in `gap` decides the class when more than one applies.
 
+### `Line` and `Output`
+
+- **What**: `Line` has one variant for each kind of output line of the gap check, and the variant holds the facts of the line. `Under` is a line of a failing unit under its `baseline fail` line. `Output` is where the lines go: `StandardOutput` in the binary, and `Collector` in a unit test.
+- **Where**: `crates/orckales-cli/src/gaps/protocol.rs`
+- **Used by**: each step of the gap check that tells the user something, through the `output` of `Run`.
+- **Why it matters**: `protocol.rs` is the only place that gives a line its text. Its tests compare the kinds of `Line` with the table of output lines in `crates/orckales-cli/references/gaps.md`, so a kind that only one of the two has fails `cargo test`.
+
 ### `OutDirectory`
 
 - **What**: the directory that a gap check writes to, with one method for each file and each directory in it.
@@ -149,3 +156,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-09: `Outcome::Violation` holds the law of a unit record
 - 2026-12-09: The class `excluded` is about hidden code and not about a mutant
 - 2026-12-09: `OutDirectory` in the key abstractions
+- 2026-12-09: `Line` and `Output` in the key abstractions

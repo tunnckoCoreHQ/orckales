@@ -7,7 +7,7 @@ use serde::Serialize;
 use super::Run;
 use super::baseline::Baseline;
 use super::classify::{Class, Judged};
-use super::protocol::{Stop, say};
+use super::protocol::{Done, Line, Output, Stop};
 use super::subjects::Mutant;
 
 #[derive(Serialize)]
@@ -63,15 +63,11 @@ pub fn finish(
     let summary = run.out.summary();
     write(&summary, &markdown(&results, baseline))?;
 
-    say_result(&results);
-    say(
-        "done",
-        format!(
-            "completed, {} gaps, report {}",
-            results.counts.gaps,
-            summary.display()
-        ),
-    );
+    say_result(&results, run.output);
+    run.output.say(Line::Done(Done::Completed {
+        gaps: results.counts.gaps,
+        report: &summary,
+    }));
 
     Ok(results.counts.gaps)
 }
@@ -107,24 +103,16 @@ fn write(path: &Path, text: &str) -> Result<(), Stop> {
     })
 }
 
-fn say_result(results: &Results<'_>) {
+fn say_result(results: &Results<'_>, output: &dyn Output) {
     let counts = &results.counts;
-    say(
-        "summary",
-        format!(
-            "{} mutants in owned code: {} killed, {} gaps, {} unviable; {} unowned{}",
-            counts.mutants,
-            counts.killed,
-            counts.gaps,
-            counts.unviable,
-            counts.unowned,
-            if results.provisional {
-                " (provisional)"
-            } else {
-                ""
-            }
-        ),
-    );
+    output.say(Line::Summary {
+        mutants: counts.mutants,
+        killed: counts.killed,
+        gaps: counts.gaps,
+        unviable: counts.unviable,
+        unowned: counts.unowned,
+        provisional: results.provisional,
+    });
 
     let gaps: Vec<&Judged> = results
         .mutants
@@ -133,58 +121,16 @@ fn say_result(results: &Results<'_>) {
         .collect();
     let classes: BTreeSet<Class> = gaps.iter().map(|gap| gap.class).collect();
     for class in classes {
-        say("legend", format!("{}: {}", class.name(), legend(class)));
+        output.say(Line::Legend(class));
     }
 
     let mut place = String::new();
     for gap in gaps {
         if gap.mutant.place() != place {
             place = gap.mutant.place();
-            say("function", &place);
+            output.say(Line::Function(&place));
         }
-        say(
-            "gap",
-            format!(
-                "{} L{} {} {}",
-                gap.class.name(),
-                gap.mutant.line,
-                gap.mutant.id,
-                gap.mutant.change
-            ),
-        );
-    }
-}
-
-fn legend(class: Class) -> &'static str {
-    match class {
-        Class::NotObserved => {
-            "No observation changed, and no unit did more work. Observe the value the code changes in the driver of its owner, and let a law compare it; or add a constructed history on which the changed code gives a different result."
-        }
-        Class::NotJudged => {
-            "An observation changed, and every check accepted it. Make a law of the owner reject the changed observation."
-        }
-        Class::ExtraWork => {
-            "No observation changed, and a unit did more work: the mutant lost a shortcut. Declare `work: Some(<ratio>)` on the owner, so that its work bound rejects the mutant."
-        }
-        Class::RandomOnlyKill => {
-            "A law rejected the mutant only in the random campaign, which another seed does not repeat. Keep the counterexample as a fixed history."
-        }
-        Class::Crashed => {
-            "Production panicked, or the test process ended, where no law judged it: a gap, not a kill. Record the panic as an observation with `caught`, and state the law that decides the outcome."
-        }
-        Class::FrameworkError => {
-            "Only a framework check failed, such as reach, and it judges no behavior. State the law that decides the outcome, and let it reject the change."
-        }
-        Class::Timeout => {
-            "The owner tests did not end in time. Bound their run, and let a law reject a run that does not end."
-        }
-        Class::Blocked => {
-            "Every owner fails with no mutant active, so nothing judged the mutant. Make the owner pass, then check again."
-        }
-        Class::Excluded => {
-            "A `mutants::skip` attribute hides owned code from cargo-mutants, so no mutant of it was judged. Remove the attribute."
-        }
-        Class::Killed | Class::Unviable => "Not a gap.",
+        output.say(Line::Gap(gap));
     }
 }
 
@@ -338,4 +284,66 @@ fn code_list(items: &[String]) -> String {
         .map(|item| format!("`{item}`"))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::protocol::Collector;
+    use super::*;
+
+    fn judged(class: Class, function: &str, line: u32) -> Judged {
+        let change = format!("replace * with + in {function}");
+
+        Judged {
+            mutant: Mutant {
+                id: format!("m000000{line:02}"),
+                name: format!("src/parcel.rs:{line}:5: {change}"),
+                file: "src/parcel.rs".to_string(),
+                line,
+                function: Some(function.to_string()),
+                change,
+                owners: vec!["parcel-fee".to_string()],
+            },
+            class,
+            rejections: Vec::new(),
+            message: None,
+        }
+    }
+
+    #[test]
+    fn a_result_says_its_totals_then_each_class_of_gap_then_each_gap_under_its_place() {
+        let judged = [
+            judged(Class::Killed, "fee", 3),
+            judged(Class::NotObserved, "fee", 5),
+            judged(Class::Timeout, "fee", 6),
+            judged(Class::NotObserved, "cents", 9),
+        ];
+        let results = Results {
+            protocol: PROTOCOL,
+            package: "parcel",
+            seed: 7,
+            provisional: true,
+            counts: counts(&judged, &[]),
+            properties: &[],
+            mutants: &judged,
+            unowned: &[],
+        };
+        let output = Collector::default();
+
+        say_result(&results, &output);
+
+        assert_eq!(
+            output.lines(),
+            [
+                "orckales: summary 4 mutants in owned code: 1 killed, 3 gaps, 0 unviable; 0 unowned (provisional)".to_string(),
+                Line::Legend(Class::Timeout).to_string(),
+                Line::Legend(Class::NotObserved).to_string(),
+                "orckales: function src/parcel.rs#fee".to_string(),
+                "orckales: gap not-observed L5 m00000005 replace * with + in fee".to_string(),
+                "orckales: gap timeout L6 m00000006 replace * with + in fee".to_string(),
+                "orckales: function src/parcel.rs#cents".to_string(),
+                "orckales: gap not-observed L9 m00000009 replace * with + in cents".to_string(),
+            ]
+        );
+    }
 }

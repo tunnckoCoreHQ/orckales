@@ -8,7 +8,7 @@ use orckales_core::evidence::{
 
 use super::Run;
 use super::process;
-use super::protocol::{Stop, say, under};
+use super::protocol::{self, Line, Output, Stop, Under};
 use super::workspace::Workspace;
 
 pub struct Baseline {
@@ -78,7 +78,7 @@ pub fn run(run: &Run<'_>) -> Result<Baseline, Stop> {
         failed_files: 0,
         records,
     };
-    report(&run.workspace, &mut baseline);
+    report(&run.workspace, &mut baseline, run.output);
 
     Ok(baseline)
 }
@@ -195,7 +195,7 @@ fn save(path: &Path, properties: &[PropertyRecord], units: &[UnitRecord]) -> Res
     })
 }
 
-fn report(workspace: &Workspace, baseline: &mut Baseline) {
+fn report(workspace: &Workspace, baseline: &mut Baseline, output: &dyn Output) {
     let files: BTreeSet<&str> = baseline
         .properties
         .iter()
@@ -221,74 +221,65 @@ fn report(workspace: &Workspace, baseline: &mut Baseline) {
                 .iter()
                 .map(|property| baseline.units_of(&property.id).count())
                 .sum();
-            say(
-                "baseline",
-                format!(
-                    "pass {shown}: {} properties, {units} units",
-                    properties.len()
-                ),
-            );
+            output.say(Line::Baseline(protocol::Baseline::Pass {
+                file: shown,
+                properties: properties.len(),
+                units,
+            }));
             continue;
         }
 
         failed_files += 1;
-        say(
-            "baseline",
-            format!(
-                "fail {shown}: {} of {} properties fail",
-                failing.len(),
-                properties.len()
-            ),
-        );
+        output.say(Line::Baseline(protocol::Baseline::Fail {
+            file: shown,
+            failing: failing.len(),
+            properties: properties.len(),
+        }));
         for property in failing {
-            report_failures(baseline, property);
+            report_failures(baseline, property, output);
         }
     }
 
     baseline.files = files.len();
     baseline.failed_files = failed_files;
-    match failed_files {
-        0 => say("baseline", format!("all {} oracle files pass", files.len())),
-        failed => say(
-            "baseline",
-            format!(
-                "{failed} of {} oracle files failed (provisional)",
-                files.len()
-            ),
-        ),
-    }
+    output.say(Line::Baseline(protocol::Baseline::All {
+        failed: failed_files,
+        files: files.len(),
+    }));
 }
 
-fn report_failures(baseline: &Baseline, property: &PropertyRecord) {
+fn report_failures(baseline: &Baseline, property: &PropertyRecord, output: &dyn Output) {
     let failing: Vec<&UnitRecord> = baseline
         .units_of(&property.id)
         .filter(|unit| unit.outcome != Outcome::Pass)
         .collect();
     if failing.is_empty() {
-        under(format!(
-            "failing: {} | no unit ran; its test ended early",
-            property.id
-        ));
-        under(format!(
-            "replay: {}",
-            evidence::replay_command(&property.package, &property.test)
-        ));
+        output.under(Under::NoUnitRan {
+            property: &property.id,
+        });
+        output.under(Under::Replay(&evidence::replay_command(
+            &property.package,
+            &property.test,
+        )));
     }
 
     for unit in failing {
-        under(format!("failing: {} | {}", property.id, unit.unit));
+        output.under(Under::Failing {
+            property: &property.id,
+            unit: &unit.unit,
+        });
         match &unit.outcome {
-            Outcome::Violation { law } => under(format!("law: {law}")),
-            other => under(format!("failure: {}", other.name())),
+            Outcome::Violation { law } => output.under(Under::Law(law)),
+            other => output.under(Under::Failure(other.name())),
         }
         if let Some(detail) = &unit.detail {
-            under(format!("difference: {detail}"));
+            output.under(Under::Difference(detail));
         }
         if let Some(history) = &unit.history {
-            under(format!("counterexample: {history}"));
+            output.under(Under::Counterexample(history));
         }
         if let Some(replay) = &unit.replay {
-            under(format!("replay: {replay}"));
+            output.under(Under::Replay(replay));
         }
     }
 }

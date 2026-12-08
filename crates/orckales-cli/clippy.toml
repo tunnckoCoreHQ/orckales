@@ -1,4 +1,4 @@
 disallowed-macros = [
-    { path = "std::println", reason = "it panics when the reader of the output is gone; print with `gaps::protocol::say` or `document::print`" },
-    { path = "std::print", reason = "it panics when the reader of the output is gone; print with `gaps::protocol::say` or `document::print`" },
+    { path = "std::println", reason = "it panics when the reader of the output is gone; print with `gaps::protocol::Output::say` or `document::print`" },
+    { path = "std::print", reason = "it panics when the reader of the output is gone; print with `gaps::protocol::Output::say` or `document::print`" },
 ]

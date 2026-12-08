@@ -12,7 +12,7 @@ use super::cargo_mutants::{self, Ending, Finished, TestRun};
 use super::classify::{Class, Judged, classify};
 use super::out::OwnerRunFiles;
 use super::process::{self, Running};
-use super::protocol::{Stop, say};
+use super::protocol::{Line, Stop};
 use super::subjects::Mutant;
 
 const MINIMUM_TIMEOUT: u64 = 20;
@@ -175,31 +175,21 @@ fn run_owner(
             };
             let one = classify(settled.mutant, settled.ending, &settled.records, baseline);
             progress.last_line = Instant::now();
-            say(
-                "progress",
-                format!(
-                    "{}/{} {} {} {}",
-                    progress.judged.len() + 1,
-                    progress.total,
-                    one.class.name(),
-                    one.mutant.id,
-                    one.mutant.change
-                ),
-            );
+            run.output.say(Line::Progress {
+                done: progress.judged.len() + 1,
+                total: progress.total,
+                judged: &one,
+            });
             progress.judged.push(one);
         }
         if progress.last_line.elapsed() >= BUSY_EVERY {
             progress.last_line = Instant::now();
-            say(
-                "busy",
-                format!(
-                    "{}/{} mutants after {}s, with the test of `{}`",
-                    progress.judged.len(),
-                    progress.total,
-                    progress.started.elapsed().as_secs(),
-                    owner_run.owner
-                ),
-            );
+            run.output.say(Line::Busy {
+                done: progress.judged.len(),
+                total: progress.total,
+                seconds: progress.started.elapsed().as_secs(),
+                owner: &owner_run.owner,
+            });
         }
 
         let Some(status) = status else {

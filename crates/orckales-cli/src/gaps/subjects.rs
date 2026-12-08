@@ -7,7 +7,7 @@ use super::Run;
 use super::baseline::Baseline;
 use super::cargo_mutants::{self, Listed};
 use super::ownership::{self, Ownership, Place};
-use super::protocol::{Stop, say};
+use super::protocol::{Line, Note, Output, Stop};
 use super::source::Source;
 
 const ID_OF_A_MUTANT: char = 'm';
@@ -52,6 +52,25 @@ pub struct Subjects {
     pub probe_only: usize,
 }
 
+impl Subjects {
+    pub fn say_those_not_judged(&self, output: &dyn Output) {
+        for mutant in &self.unowned {
+            output.say(Line::Note(Note::Unowned(mutant)));
+        }
+        for mutant in &self.blocked {
+            output.say(Line::Blocked(mutant));
+        }
+        for mutant in &self.excluded {
+            output.say(Line::Excluded(mutant));
+        }
+        if self.probe_only > 0 {
+            output.say(Line::Note(Note::ProbeOnly {
+                mutants: self.probe_only,
+            }));
+        }
+    }
+}
+
 struct Checked<'a> {
     files: &'a BTreeSet<String>,
     source: &'a Source,
@@ -66,10 +85,7 @@ pub fn collect(run: &Run<'_>, baseline: &Baseline) -> Result<Subjects, Stop> {
     let entry_files: BTreeSet<&str> = entries.iter().map(|entry| entry.file.as_str()).collect();
     let source = Source::read(&workspace.package_root(), &entry_files);
     for (file, reason) in &source.unread {
-        say(
-            "note",
-            format!("cannot read {file} as Rust source, so no call from it is followed: {reason}"),
-        );
+        run.output.say(Line::Note(Note::Unread { file, reason }));
     }
     let ownership = Ownership::new(&entries, &source);
 
@@ -86,7 +102,7 @@ pub fn collect(run: &Run<'_>, baseline: &Baseline) -> Result<Subjects, Stop> {
     });
     let subjects = checked.sort(in_the_package, |owner| baseline.judges(owner));
 
-    checked.note_paths_without_a_mutant(&subjects);
+    checked.note_paths_without_a_mutant(&subjects, run.output);
 
     Ok(subjects)
 }
@@ -174,7 +190,7 @@ impl Checked<'_> {
             .collect()
     }
 
-    fn note_paths_without_a_mutant(&self, subjects: &Subjects) {
+    fn note_paths_without_a_mutant(&self, subjects: &Subjects, output: &dyn Output) {
         let places: Vec<Place<'_>> = subjects
             .judged
             .iter()
@@ -187,15 +203,11 @@ impl Checked<'_> {
             .collect();
 
         for entry in self.ownership.paths_that_name_none_of(&places, self.files) {
-            say(
-                "note",
-                format!(
-                    "property \"{}\" owns {}#{}, and no mutant is in a function of that path",
-                    entry.property,
-                    entry.file,
-                    entry.path.unwrap_or_default()
-                ),
-            );
+            output.say(Line::Note(Note::PathWithoutMutant {
+                property: entry.property,
+                file: &entry.file,
+                path: entry.path.unwrap_or_default(),
+            }));
         }
     }
 }
@@ -210,6 +222,7 @@ fn id(kind: char, name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::super::ownership::Entry;
+    use super::super::protocol::Collector;
     use super::super::source::Position;
     use super::*;
 
@@ -344,6 +357,30 @@ pub fn label(id: u64) -> String {
 
         assert!(subjects.judged.is_empty());
         assert_eq!(changes(&subjects.blocked), ["replace * with + in fee"]);
+    }
+
+    #[test]
+    fn each_subject_that_no_run_judges_has_its_line() {
+        let subjects = sorted(&["src/parcel.rs"], &[]);
+        let output = Collector::default();
+
+        subjects.say_those_not_judged(&output);
+
+        assert_eq!(
+            output.lines(),
+            [
+                "orckales: note unowned src/parcel.rs#cents L9 replace * with + in cents".to_string(),
+                format!(
+                    "orckales: blocked src/parcel.rs#fee L5 {} replace * with + in fee",
+                    subjects.blocked[0].id
+                ),
+                format!(
+                    "orckales: excluded src/parcel.rs#label L12 {} mutants::skip",
+                    subjects.excluded[0].id
+                ),
+                "orckales: note 1 mutants of probe-only code are left out: the arguments of `probe`, `work::add`, and `work::tick` report to the oracle and change no behavior".to_string(),
+            ]
+        );
     }
 
     #[test]

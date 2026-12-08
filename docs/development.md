@@ -48,6 +48,7 @@ To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` 
 - A skill is a Markdown file under `crates/orckales-cli/skills`, listed in `SKILLS` in `crates/orckales-cli/src/skill.rs`. A reference document is a Markdown file under `crates/orckales-cli/references`, listed in `REFERENCES` in `crates/orckales-cli/src/docs.rs`. The tests of those two files check the frontmatter of each skill and the heading of each reference document. The test of `crates/orckales-cli/src/document.rs` checks every `cargo orckales skill <name>` and every `cargo orckales docs <name>` that a document names.
 - A lint message must not hold the letters `ui` in a row. The UI test tool replaces them with `$DIR`.
 - A change to a `Record` in `crates/orckales-core/src/evidence.rs` raises `PROTOCOL`.
+- An output line of the gap check is a variant of `Line` in `crates/orckales-cli/src/gaps/protocol.rs`, and a new kind of line is also a row of the table of output lines in `crates/orckales-cli/references/gaps.md`. The tests of `protocol.rs` check the kinds against that table, and the text of each form of a line.
 
 ## Release
 
@@ -60,3 +61,4 @@ To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` 
 - 2026-12-08: Initial documentation
 - 2026-12-08: The reference documents are listed in `docs.rs`, and the test of `document.rs` checks the commands that a document names
 - 2026-12-09: What to remove before the publish dry run after a change to `orckales-core`
+- 2026-12-09: The convention for an output line of the gap check
