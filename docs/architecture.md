@@ -1,0 +1,120 @@
+---
+updated: 2026-12-08
+---
+
+# Architecture
+
+> Last updated: 2026-12-08
+
+Orckales has two halves that run in different processes. The library runs oracle properties inside `cargo test`. The binary runs the gap check around `cargo test` and cargo-mutants. This file covers how a property runs, how the gap check runs, and what the two halves send to each other.
+
+## System Overview
+
+A user writes an oracle file with `orckales-core` and declares each property with `oracle_property!`, which expands to one `#[test]`. `cargo test` runs the property as units and fails with the law, the minimal counterexample, and a replay command.
+
+`cargo orckales gaps` runs the same tests once with no mutant active, then lets cargo-mutants change the production code one mutant at a time, with the same seed. For each mutant it reads which units failed and why, and it gives the mutant a class.
+
+## Component Map
+
+| Component | Location | Responsibility |
+| --- | --- | --- |
+| Oracle API | `crates/orckales-core/src/{oracle,property,histories,calibration,sequence,trace,verdict}.rs` | The types a property is written with |
+| Runtime | `crates/orckales-core/src/run.rs` | Runs a property as units and renders failures |
+| Ambient counters | `crates/orckales-core/src/ambient.rs` | Work counts and state probes that production code reports |
+| Evidence | `crates/orckales-core/src/evidence.rs` | The records of a run, as JSON lines |
+| Gap check | `crates/orckales-cli/src/gaps/` | Baseline, mutant selection, the cargo-mutants run, classes, the report |
+| Skills | `crates/orckales-cli/src/skill.rs` | Prints and writes the skills and reference documents built into the binary |
+| Lint runner | `crates/orckales-cli/src/lint.rs` | Starts `cargo dylint` with the oracle lints |
+| Lints | `crates/orckales-lints/src/lib.rs` | Four pre-expansion lints for oracle files |
+
+## Data Flow
+
+### One property under `cargo test`
+
+```
+oracle_property!(name, property)
+  → run(property, site)                         crates/orckales-core/src/run.rs
+    → registration: the record, the histories, and the calibrations are valid
+    → fixed seed <n>        one proptest campaign for each fixed seed
+    → constructed: <name>   the constructed history over each base, with reach
+    → fixed: <name>         each fixed history
+    → random seed           one campaign with a new seed or PROPTEST_RNG_SEED
+    → calibration: <name>   the clean run, then the wrong answer
+    → determinism           sampled histories run twice
+  ← panic with the law record and each failing unit
+```
+
+For one history, the runtime opens the ambient window, calls `driver`, closes the window, then calls `model` and `check`. A driver panic cuts the trace. A law that rejects the cut trace is the failure. A cut trace that every law accepts is a driver crash.
+
+### The gap check
+
+```
+cargo orckales gaps                              crates/orckales-cli/src/gaps/mod.rs
+  → Workspace::locate      cargo metadata        workspace.rs
+  → baseline::run          cargo test --tests, ORCKALES_EVIDENCE=1, PROPTEST_RNG_SEED=<seed>
+      ← evidence lines on stderr → baseline.jsonl
+  → subjects::collect      cargo mutants --list --json, matched with `owns`
+  → campaign::run          cargo mutants --re <each mutant> -- --exact <owner tests>
+                           with ORCKALES_BASELINE=<baseline.jsonl>
+      ← mutants.out/outcomes.json and one log for each mutant, read as they appear
+  → classify               one class for each mutant
+  → report::finish         results.json, summary.md, the summary and gap lines
+```
+
+### Evidence
+
+With `ORCKALES_EVIDENCE` set, `run` writes one `Record::Property` and one `Record::Unit` for each unit to stderr, each on a line that starts with `orckales-evidence: `. Each line is one write, so lines of parallel tests do not mix. libtest does not capture these writes, so they reach the log of a passing test too. A unit record holds the outcome, the law, the work count, and a hash of every trace.
+
+With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline work counts for the work bound, it skips the calibration and determinism units, and each campaign stops at its first failure.
+
+## Key Abstractions
+
+### `Oracle`
+
+- **What**: the trait with `model`, `driver`, `check`, and `reached`.
+- **Where**: `crates/orckales-core/src/oracle.rs`
+- **Used by**: every oracle file, and `run.rs`.
+- **Why it matters**: the signatures keep the jobs apart. The driver gets an `Observer` and returns nothing, so it cannot judge. Only `check` returns a `Verdict`.
+
+### `Calibrated`
+
+- **What**: a `Property` with at least one calibration. `oracle_property!` takes this type only.
+- **Where**: `crates/orckales-core/src/calibration.rs`
+- **Used by**: `run` and every oracle file.
+- **Why it matters**: a property without a calibration does not compile as an oracle property.
+
+### Unit
+
+- **What**: one named part of a run of a property, with a route that says whether a failure in it replays.
+- **Where**: `Unit` in `crates/orckales-core/src/run.rs`, `UnitRecord` and `Route` in `crates/orckales-core/src/evidence.rs`
+- **Used by**: the failure report and the gap check.
+- **Why it matters**: the gap check compares each unit of a mutant run with the unit of the same name in the baseline.
+
+### `Class`
+
+- **What**: what the gap check concludes about one mutant.
+- **Where**: `crates/orckales-cli/src/gaps/classify.rs`
+- **Used by**: `campaign.rs` and `report.rs`.
+- **Why it matters**: only `killed` and `unviable` are not gaps. The order of the tests in `gap` decides the class when more than one applies.
+
+## External Dependencies
+
+| Dependency | Purpose | Integration Point |
+| --- | --- | --- |
+| proptest | Strategies, the runner, shrinking, regression files | `crates/orckales-core/src/run.rs`, `histories.rs` |
+| proptest-state-machine | Legal call sequences and their shrinking | `crates/orckales-core/src/sequence.rs` |
+| cargo-mutants | The mutants, their builds, and their test runs | `crates/orckales-cli/src/gaps/subjects.rs`, `campaign.rs` |
+| dylint | Loading and running the lint library | `crates/orckales-cli/src/lint.rs`, `crates/orckales-lints/` |
+
+## Architectural Decisions
+
+- **Existing engines**: Orckales builds on proptest, proptest-state-machine, cargo-mutants, and dylint. See [ADR-0001](adr/0001-build-on-existing-rust-tools.md).
+- **What kills a mutant**: only a law's verdict in a unit that replays. See [ADR-0002](adr/0002-only-a-law-verdict-that-replays-kills-a-mutant.md).
+- **Calibration at compile time**: calibrations are methods that turn a `Property` into a `Calibrated`. See [ADR-0003](adr/0003-calibrations-are-methods-on-the-property.md).
+- **Skills in the binary**: the skills are part of `cargo-orckales`, and `--write` writes pointers. See [ADR-0004](adr/0004-skills-ship-inside-the-binary.md).
+- **Oracle files by content**: a file is an oracle file when it declares a property. See [ADR-0005](adr/0005-an-oracle-file-is-known-by-its-content.md).
+- **Releases are git tags**: nothing is uploaded to crates.io. See [ADR-0006](adr/0006-releases-are-git-tags.md).
+
+## Changes Log
+
+- 2026-12-08: Initial documentation

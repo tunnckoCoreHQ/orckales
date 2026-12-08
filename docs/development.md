@@ -1,0 +1,53 @@
+---
+updated: 2026-12-08
+---
+
+# Development
+
+> Last updated: 2026-12-08
+
+This file covers the tools a contributor needs, the commands that CI runs, and how to make a release.
+
+## Prerequisites
+
+| Tool | Needed for | Install |
+| --- | --- | --- |
+| rustup | Every build. `rust-toolchain.toml` picks the toolchain. | https://rustup.rs |
+| cargo-mutants 27.1.0 | `cargo test`, because `crates/orckales-cli/tests/gaps.rs` runs the gap check. | `cargo install --locked cargo-mutants@27.1.0` |
+| cargo-dylint and dylint-link 6.4.0 | The lints only. | `cargo install --locked cargo-dylint@6.4.0 dylint-link@6.4.0` |
+
+The gap check and its tests run on Unix only. They use process groups and signals.
+
+## Testing
+
+| Command | What it checks |
+| --- | --- |
+| `cargo fmt --check` | The format of the workspace |
+| `cargo clippy --all-targets -- -D warnings` | The workspace without warnings |
+| `cargo test` | The runtime, the gap check on the weak fixture, the skills, and the oracles of the demo |
+| `cargo run -p orckales-cli -- orckales gaps -p orckales-demo --deny-gaps` | The demo has no gap |
+| `cargo publish --workspace --dry-run` | The two published crates package and build |
+| `cd crates/orckales-lints && cargo test` | The UI tests of the lints, on their nightly toolchain |
+| `cargo test -p orckales-cli --test lint -- --ignored` | `cargo orckales lint` rejects the weak fixture and accepts the workspace |
+
+The weak fixture at `crates/orckales-cli/tests/fixtures/weak` has one weakness for each class of gap that `crates/orckales-cli/tests/gaps.rs` asserts. Its `label_text` property fails on purpose, so `cargo test` inside the fixture fails. The fixture at `crates/orckales-cli/tests/fixtures/outside` reads a file outside its own directory, so it does not build in the copy that cargo-mutants makes, and the gap check must end with an error there.
+
+A fixture names `orckales-core` by path in `[dependencies]` only. cargo-mutants 27 does not correct a relative path in `[dev-dependencies]` that leaves the package, and then no mutant builds.
+
+To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` file that the failure names over `crates/orckales-lints/ui/<name>.stderr`.
+
+## Conventions
+
+- A skill or a reference document is a Markdown file under `crates/orckales-cli/skills` or `crates/orckales-cli/references`, listed in `SKILLS` or `REFERENCES` in `crates/orckales-cli/src/skill.rs`. The tests of that file check the frontmatter and every `cargo orckales skill <name>` that a document names.
+- A lint message must not hold the letters `ui` in a row. The UI test tool replaces them with `$DIR`.
+- A change to a `Record` in `crates/orckales-core/src/evidence.rs` raises `PROTOCOL`.
+
+## Release
+
+1. Set `version` in the root `Cargo.toml` and in the `orckales-core` dependency of `crates/orckales-cli/Cargo.toml`.
+2. Merge to `master` with green CI.
+3. Push the tag `v<version>`. `cargo orckales lint` fetches the lints at that tag, and the install commands in the skills name it.
+
+## Changes Log
+
+- 2026-12-08: Initial documentation
