@@ -1,6 +1,3 @@
-//! Runs a property: every campaign, every constructed and fixed history,
-//! every calibration, and the determinism check. Each of them is one unit.
-
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
@@ -70,7 +67,6 @@ pub fn run<O: Oracle>(property: Calibrated<O>, site: Site) {
 }
 
 pub(crate) struct Settings {
-    /// The seed of the random campaign, from `PROPTEST_RNG_SEED`.
     pub(crate) seed: Option<u64>,
     pub(crate) evidence: bool,
     pub(crate) baseline: Option<PathBuf>,
@@ -88,8 +84,6 @@ impl Settings {
     }
 }
 
-/// What a failure is. Shrinking keeps it: a smaller history that fails in
-/// another way is not the failure being shrunk.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Kind {
     Law(String),
@@ -129,7 +123,6 @@ pub(crate) struct Failure {
     pub(crate) kind: Kind,
     pub(crate) checkpoint: Option<String>,
     pub(crate) difference: String,
-    /// Boxed, so that a `Result` that carries a failure stays small.
     pub(crate) values: Option<Box<(Value, Value)>>,
     pub(crate) history: Option<String>,
 }
@@ -156,7 +149,6 @@ struct Judgment {
     work: u64,
     entered: BTreeSet<String>,
     failure: Option<Failure>,
-    /// The panic of the driver or of production, when one cut the trace.
     crash: Option<String>,
 }
 
@@ -212,7 +204,6 @@ impl Unit {
     }
 }
 
-/// Runs every unit of `property` and hands each record to `sink`.
 pub(crate) fn execute<O: Oracle>(
     property: &Calibrated<O>,
     site: &Site,
@@ -265,7 +256,6 @@ pub(crate) fn execute<O: Oracle>(
         Source::Enumerated(histories) => ledger.finish(runner.enumerated(histories)),
     }
 
-    // A mutant run asks only which law rejects the mutant.
     if runner.mutant {
         return ledger.units;
     }
@@ -282,7 +272,6 @@ pub(crate) fn execute<O: Oracle>(
 struct Ledger<'a, O: Oracle> {
     property: &'a Calibrated<O>,
     site: &'a Site,
-    /// The unmodified code's work in each unit, in a mutant run.
     baseline: Option<BTreeMap<String, u64>>,
     units: Vec<Unit>,
     sink: &'a mut dyn FnMut(Record),
@@ -308,8 +297,6 @@ impl<O: Oracle> Ledger<'_, O> {
         ));
     }
 
-    /// The work bound: a unit that passes every law still fails when it does
-    /// more than `work` times the unmodified code's work.
     fn work_bound(&self, unit: &Unit) -> Option<Failure> {
         let ratio = self.property.work?;
         let baseline = *self.baseline.as_ref()?.get(&unit.name)?;
@@ -329,8 +316,6 @@ impl<O: Oracle> Ledger<'_, O> {
         })
     }
 
-    /// A declared work bound over histories that count no work bounds
-    /// nothing.
     fn require_work(&mut self) {
         let counted = self.units.iter().any(|unit| unit.stats.work > 0);
         let failed = self.units.iter().any(|unit| unit.failure.is_some());
@@ -355,10 +340,6 @@ struct Runner<'a, O: Oracle> {
     property: &'a Calibrated<O>,
     site: &'a Site,
     mutant: bool,
-    /// Whether the random campaign keeps a regressions file next to the oracle
-    /// file, as proptest does for an integration test. Evidence runs do
-    /// not: a file that one mutant writes would change the histories of the
-    /// next mutant.
     persist: bool,
 }
 
@@ -390,9 +371,6 @@ impl<O: Oracle> Runner<'_, O> {
         let stats = RefCell::new(Stats::new());
         let kept: RefCell<Option<Failure>> = RefCell::new(None);
         let result = TestRunner::new(config).run(&generated.strategy, |history| {
-            // A mutant run asks which law rejects, not for the minimal
-            // history: every history after the failure passes unseen, which
-            // ends the shrinking at once.
             if self.mutant && kept.borrow().is_some() {
                 return Ok(());
             }
@@ -549,8 +527,6 @@ impl<O: Oracle> Runner<'_, O> {
         )
     }
 
-    /// The selected history must pass clean, and the wrong answer must then
-    /// fail under exactly the law the calibration names.
     fn calibrate(&self, calibration: &Calibration<O>, stats: &mut Stats) -> Result<(), Failure> {
         let history = self.select(calibration.history)?;
         let clean = self.pass(&history, stats).map_err(|failure| {
@@ -716,7 +692,6 @@ impl<O: Oracle> Runner<'_, O> {
         }
     }
 
-    /// The constructed history over base `base`.
     fn build(
         &self,
         generated: &Generated<O::History>,
@@ -737,7 +712,6 @@ impl<O: Oracle> Runner<'_, O> {
         })
     }
 
-    /// Judges `history`, which must pass.
     fn pass(&self, history: &O::History, stats: &mut Stats) -> Result<Judgment, Failure> {
         let mut judgment = self.judge(history);
         stats.record(&judgment);
@@ -780,10 +754,6 @@ impl<O: Oracle> Runner<'_, O> {
         }
     }
 
-    /// The model's and the check's judgment of `trace`, and the states the
-    /// oracle says the history entered. A violation in a trace that a crash
-    /// cut short is still the law's verdict; without one, the crash is the
-    /// failure.
     fn appraise(
         &self,
         history: &O::History,
@@ -855,8 +825,6 @@ impl<O: Oracle> Runner<'_, O> {
     }
 }
 
-/// The base history `index`: the first value the grammar generates at the
-/// first fixed seed plus `index`.
 fn sample<H: Debug>(generated: &Generated<H>, index: u64) -> Result<H, Failure> {
     let seed = generated.fixed_seeds[0].wrapping_add(index);
 
@@ -887,8 +855,6 @@ fn random_seed() -> u64 {
         .finish()
 }
 
-/// The work of each unit of this property in the baseline, when the run is a
-/// mutant run.
 fn baseline_work<O: Oracle>(
     property: &Calibrated<O>,
     site: &Site,
@@ -979,7 +945,6 @@ fn shorten(text: &str) -> String {
     format!("{kept}…")
 }
 
-/// The command that runs the failing unit again.
 fn replay(site: &Site, unit: &Unit) -> String {
     let test = format!(
         "cargo test -p {} -- --exact {}",

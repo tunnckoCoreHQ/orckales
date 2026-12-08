@@ -1,6 +1,3 @@
-//! The result of a gap check: `results.json`, `summary.md`, and the last
-//! lines of the output.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -18,7 +15,6 @@ struct Results<'a> {
     protocol: u32,
     package: &'a str,
     seed: u64,
-    /// Whether an oracle file failed with no mutant active.
     provisional: bool,
     counts: Counts,
     properties: &'a [PropertyRecord],
@@ -36,7 +32,6 @@ struct Counts {
     by_class: BTreeMap<&'static str, usize>,
 }
 
-/// Writes the result and says it. Returns how many gaps the run found.
 pub fn finish(
     run: &Run<'_>,
     baseline: &Baseline,
@@ -112,8 +107,6 @@ fn write(path: &Path, text: &str) -> Result<(), Stop> {
     })
 }
 
-/// The totals, one legend line for each class of gap that is present, and
-/// every gap once under its function.
 fn say_result(results: &Results<'_>) {
     let counts = &results.counts;
     say(
@@ -162,7 +155,6 @@ fn say_result(results: &Results<'_>) {
     }
 }
 
-/// What a class of gap is and the one thing to do about it.
 fn legend(class: Class) -> &'static str {
     match class {
         Class::NotObserved => {
@@ -261,8 +253,6 @@ fn gaps_section(lines: &mut Vec<String>, judged: &[Judged]) {
     }
 }
 
-/// How many mutants each law rejected first, which shows the laws that
-/// carry the suite and the laws that reject nothing.
 fn laws_section(lines: &mut Vec<String>, judged: &[Judged]) {
     let mut firsts: BTreeMap<(&str, &str), usize> = BTreeMap::new();
     for rejection in judged

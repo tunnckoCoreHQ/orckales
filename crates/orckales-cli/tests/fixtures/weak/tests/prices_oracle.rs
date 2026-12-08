@@ -11,7 +11,6 @@ impl Oracle for InOrder {
     type History = Vec<u64>;
     type Expected = Vec<u64>;
 
-    /// An insertion sort, so that the model shares no code with production.
     fn model(&self, prices: &Vec<u64>, _trace: &Trace) -> Vec<u64> {
         let mut owed: Vec<u64> = Vec::new();
         for price in prices {
@@ -49,8 +48,6 @@ oracle_property!(
             .fixed_seeds(&[1])
             .fixed("a pair in order", vec![1, 3], &[])
             .fixed("a pair out of order", vec![3, 1], &[]),
-        // Weak on purpose: production counts the work of a sort, and no work
-        // bound limits it.
         work: None,
     }
     .calibrate_trace(

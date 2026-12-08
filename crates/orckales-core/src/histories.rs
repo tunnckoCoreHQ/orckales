@@ -1,18 +1,13 @@
-//! History sources: a generated grammar with its campaigns, or an enumerated
-//! list that runs in full.
-
 use std::fmt::Debug;
 
 use proptest::strategy::{BoxedStrategy, Strategy};
 
-/// A history built from a generated one so that it enters declared states.
 pub struct Constructed<H> {
     pub(crate) name: String,
     pub(crate) enters: Vec<String>,
     pub(crate) build: Box<dyn Fn(&H) -> H>,
 }
 
-/// A named history, such as a regression, and the states it must enter.
 pub struct Fixed<H> {
     pub(crate) name: String,
     pub(crate) enters: Vec<String>,

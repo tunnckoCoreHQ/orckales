@@ -1,5 +1,3 @@
-//! `cargo orckales skill`, through the real binary.
-
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -192,7 +190,6 @@ fn write_makes_a_file_for_each_skill_and_skips_the_ones_that_exist() {
     }
     assert!(!directory.path().join(".claude").exists());
 
-    // A file that exists stays as it is, and the output names it.
     let kept = file(".agents/skills", "orckales-design");
     std::fs::write(&kept, "mine").unwrap();
     let second = skill(&["--write", "--claude"], directory.path());

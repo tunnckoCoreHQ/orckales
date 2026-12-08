@@ -18,8 +18,6 @@ const SITE: Site = Site {
     file: "src/oracles.rs",
 };
 
-/// The law: `production(x)` is `x + x`. The driver counts `x` units of work
-/// and reports the state `zero`.
 struct Doubling {
     production: fn(u32) -> u32,
 }
@@ -187,8 +185,6 @@ fn a_violation_shrinks_to_the_minimal_history_and_names_its_replay() {
     );
 }
 
-/// Two laws over one number: `big` rejects 500 and above, `small` rejects 1
-/// to 499.
 struct TwoLaws;
 
 impl Oracle for TwoLaws {
@@ -250,8 +246,6 @@ fn shrinking_keeps_the_law_that_failed_first() {
         })
         .collect();
 
-    // A smaller number that breaks `small` is not the failure being shrunk,
-    // so a campaign that first broke `big` ends at 500, not at 1.
     assert!(
         minimal
             .iter()
@@ -417,7 +411,6 @@ fn a_mutant_driver_calibrates_the_check() {
     );
 }
 
-/// Accepts every trace, so only a crash fails it.
 struct Lenient;
 
 impl Oracle for Lenient {
@@ -447,7 +440,6 @@ fn a_crash_is_a_driver_failure_unless_a_law_rejects_the_cut_trace() {
     );
     let campaign = unit(&rejected, "fixed seed 1");
 
-    // The crash left no result, and the check rejects that under its law.
     assert_eq!(campaign.outcome, Outcome::Violation);
     assert_eq!(campaign.law.as_deref(), Some("doubles"));
     assert_eq!(campaign.history.as_deref(), Some("100"));
@@ -587,12 +579,10 @@ fn a_mutant_that_only_does_more_work_fails_under_the_work_bound() {
         baseline: Some(baseline),
     };
 
-    // The same answers for the same work: nothing rejects.
     let same = units(&property, &mutant_run);
     assert!(failed(&same).is_empty(), "{:?}", failed(&same));
     assert!(same.iter().all(|unit| unit.route != Route::Calibration));
 
-    // The same answers for twice the work: only the work bound rejects.
     property.property.oracle = Doubling {
         production: |x| {
             work::add(u64::from(x));
@@ -609,8 +599,6 @@ fn a_mutant_that_only_does_more_work_fails_under_the_work_bound() {
         unit(&slower, "fixed: seven").law.as_deref(),
         Some(WORK_BOUND)
     );
-    // The constructed history does no work in either run, so it stays inside
-    // the bound.
     assert_eq!(unit(&slower, "constructed: zero").outcome, Outcome::Pass);
 }
 
@@ -648,7 +636,6 @@ fn a_work_bound_over_histories_that_count_no_work_is_refused() {
     );
 }
 
-/// A stack of numbers. `Pop` is legal only on a stack that holds a number.
 struct StackCalls;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -685,8 +672,6 @@ impl ReferenceStateMachine for StackCalls {
     }
 }
 
-/// The law: `Pop` returns the number pushed last. The broken stack forgets
-/// the order once it holds three numbers.
 struct StackOrder {
     broken: bool,
 }
@@ -764,8 +749,6 @@ fn a_call_sequence_shrinks_to_the_shortest_legal_failure() {
     assert_eq!(campaign.outcome, Outcome::Violation);
     assert_eq!(campaign.law.as_deref(), Some("last in, first out"));
 
-    // Three pushes and one pop: the shortest sequence the broken stack gets
-    // wrong.
     let history = campaign.history.as_deref().unwrap();
     assert_eq!(history.matches("Push").count(), 3, "{history}");
     assert_eq!(history.matches("Pop").count(), 1, "{history}");

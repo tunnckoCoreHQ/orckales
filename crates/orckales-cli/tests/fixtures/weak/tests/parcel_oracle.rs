@@ -14,7 +14,6 @@ impl Oracle for ParcelFee {
         BASE + grams.saturating_sub(HEAVY)
     }
 
-    // Weak on purpose: the driver records `signature`, and no law compares it.
     fn driver(&self, grams: &u64, observe: &mut Observer) {
         observe.observe("fee", fee(*grams));
         observe.observe("signature", signature(*grams));
@@ -36,7 +35,6 @@ oracle_property!(
         },
         owns: &["src/parcel.rs#fee", "src/parcel.rs#signature"],
         oracle: ParcelFee,
-        // Weak on purpose: no history is a heavy parcel.
         histories: Histories::generated(0..HEAVY)
             .fixed_seeds(&[1])
             .fixed("a letter", 20, &[]),

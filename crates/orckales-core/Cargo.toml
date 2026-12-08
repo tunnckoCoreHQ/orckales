@@ -12,11 +12,7 @@ categories = ["development-tools::testing"]
 
 [features]
 default = ["oracle"]
-# The oracle runtime. Production code that only calls `work::tick` or `probe`
-# depends on this crate with `default-features = false`, which builds neither
-# proptest nor serde.
 oracle = ["evidence", "dep:proptest", "dep:proptest-state-machine"]
-# The evidence protocol alone, which `cargo-orckales` reads.
 evidence = ["dep:serde", "dep:serde_json"]
 
 [dependencies]

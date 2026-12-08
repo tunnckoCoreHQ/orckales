@@ -1,5 +1,3 @@
-//! The parts of an oracle that judge production: model, driver, and check.
-
 use std::fmt::Debug;
 
 use crate::trace::{Observer, Trace};

@@ -1,5 +1,3 @@
-//! Verdicts: only a check reports a violation of a law.
-
 use serde::Serialize;
 use serde_json::Value;
 

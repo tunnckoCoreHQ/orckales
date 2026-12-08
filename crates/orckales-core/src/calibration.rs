@@ -1,5 +1,3 @@
-//! Calibrations: a planted wrong answer and the law that must reject it.
-
 use std::ops::Deref;
 
 use crate::oracle::Oracle;
@@ -25,7 +23,6 @@ pub(crate) enum Wrong<H> {
     Driver(MutantDriver<H>),
 }
 
-/// A named wrong answer and the law that must reject it.
 pub(crate) struct Calibration<O: Oracle> {
     pub(crate) name: String,
     pub(crate) law: String,

@@ -1,6 +1,3 @@
-//! The property: a law record, the code it answers for, and the parts that
-//! enforce the law.
-
 use std::collections::BTreeSet;
 
 use crate::calibration::{Calibrated, HistoryRef};
@@ -145,7 +142,6 @@ impl<O: Oracle> Property<O> {
 }
 
 impl<O: Oracle> Calibrated<O> {
-    /// The first reason this property cannot run, if any.
     pub(crate) fn problem(&self) -> Option<String> {
         self.record_problem()
             .or_else(|| self.histories_problem())

@@ -1,7 +1,3 @@
-//! What production code and drivers may call while a history runs: work
-//! ticks and state probes. Both do nothing outside a history, and both count
-//! only on the thread that runs the driver.
-
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
@@ -51,8 +47,6 @@ pub(crate) fn open() {
     WINDOW.with(|window| *window.borrow_mut() = Some(Window::default()));
 }
 
-/// Closes the running history's window and returns its work and the states
-/// its probes entered.
 #[cfg(feature = "oracle")]
 pub(crate) fn close() -> (u64, BTreeSet<String>) {
     let window = WINDOW

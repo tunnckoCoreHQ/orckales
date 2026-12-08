@@ -50,7 +50,6 @@ impl Oracle for SlugText {
     }
 }
 
-/// The words of `input`: its runs of ASCII letters and digits, in lower case.
 fn words(input: &str) -> Vec<String> {
     input
         .split(|character: char| !character.is_ascii_alphanumeric())
@@ -59,7 +58,6 @@ fn words(input: &str) -> Vec<String> {
         .collect()
 }
 
-/// Inputs near the fast path's decision, then any text.
 fn inputs() -> impl Strategy<Value = String> {
     prop_oneof!["[a-z0-9-]{0,12}", "[a-zA-Z0-9 _-]{0,16}", ".{0,16}"]
 }
@@ -96,8 +94,6 @@ oracle_property!(
                 format!("a{}--b", words(base).join("-"))
             })
             .fixed("the empty input", String::new(), &[NO_WORD]),
-        // An input that is its own slug costs no character work. A change
-        // that only loses that fast path gives the same slugs for more work.
         work: Some(1.0),
     }
     .calibrate_trace(

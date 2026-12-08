@@ -19,6 +19,4 @@ dylint_testing = "6.0"
 [package.metadata.rust-analyzer]
 rustc_private = true
 
-# This package is not a member of the workspace: it builds with its own
-# nightly toolchain, which `rust-toolchain.toml` pins.
 [workspace]

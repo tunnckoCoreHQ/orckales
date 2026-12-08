@@ -7,7 +7,6 @@ license.workspace = true
 publish = false
 
 [dependencies]
-# Production counts work only, so it builds neither proptest nor serde.
 orckales-core = { path = "../../crates/orckales-core", default-features = false }
 
 [dev-dependencies]

@@ -20,8 +20,6 @@ enum Call {
     Forget(u8),
 }
 
-/// The grammar of the calls. The state holds the capacity and the keys that
-/// were used, so that later calls use them again.
 #[derive(Clone, Debug)]
 struct Calls {
     capacity: usize,
@@ -71,7 +69,6 @@ impl ReferenceStateMachine for Calls {
     }
 }
 
-/// What the contract owes for each call, and the states the calls entered.
 struct Owed {
     calls: Vec<Value>,
     lengths: Vec<Value>,
@@ -84,8 +81,6 @@ impl Oracle for MemoRemembers {
     type History = Sequence<Calls>;
     type Expected = Owed;
 
-    /// A list of `(key, load number)` in order of use, searched in full for
-    /// each call.
     fn model(&self, history: &Self::History, _trace: &Trace) -> Owed {
         let capacity = history.initial().capacity;
         let mut remembered: Vec<(u8, u64)> = Vec::new();
@@ -180,7 +175,6 @@ impl Oracle for MemoRemembers {
     }
 }
 
-/// The calls of `base`, then `calls`, on a memo of capacity `capacity`.
 fn after(base: &Sequence<Calls>, capacity: usize, calls: &[Call]) -> Sequence<Calls> {
     let mut transitions = base.transitions().to_vec();
     transitions.extend_from_slice(calls);

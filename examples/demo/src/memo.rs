@@ -7,7 +7,6 @@ use std::num::NonZeroUsize;
 pub struct Memo<K, V> {
     capacity: NonZeroUsize,
     values: HashMap<K, V>,
-    /// The remembered keys, from the one used longest ago to the newest.
     recency: VecDeque<K>,
 }
 

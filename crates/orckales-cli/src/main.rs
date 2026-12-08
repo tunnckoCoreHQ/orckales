@@ -47,8 +47,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// A gap check that cannot read its arguments still ends with the lines of
-/// its protocol. Help, a version, and the other commands print as clap does.
 fn usage(error: clap::Error) -> ExitCode {
     let for_gaps = std::env::args()
         .nth(2)

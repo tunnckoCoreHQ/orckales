@@ -18,8 +18,6 @@ impl Oracle for ReferenceWidth {
         observe.observe("width", width(*number));
     }
 
-    // Weak on purpose: a trace with no width passes, so a panic in `width`
-    // breaks no law.
     fn check(&self, _number: &u64, trace: &Trace, expected: &usize) -> Verdict {
         match trace.first("width") {
             Some(width) => differs("width", "width", width, expected),

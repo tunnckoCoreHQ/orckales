@@ -1,5 +1,3 @@
-//! The baseline: the oracle tests of the package with no mutant active.
-
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -16,22 +14,17 @@ use super::workspace::Workspace;
 pub struct Baseline {
     pub properties: Vec<PropertyRecord>,
     pub units: Vec<UnitRecord>,
-    /// How long the tests ran, in seconds.
     pub seconds: u64,
     pub files: usize,
     pub failed_files: usize,
-    /// The file of the records as JSON lines, which a mutant run reads.
     pub records: PathBuf,
 }
 
 impl Baseline {
-    /// A result that waits for a failing oracle file is provisional.
     pub fn provisional(&self) -> bool {
         self.failed_files > 0
     }
 
-    /// The units of `property` that judge a mutant: they pass with no mutant
-    /// active, and they are not calibrations.
     pub fn judging<'a>(&'a self, property: &'a str) -> impl Iterator<Item = &'a UnitRecord> {
         self.units.iter().filter(move |unit| {
             unit.property == property
@@ -40,7 +33,6 @@ impl Baseline {
         })
     }
 
-    /// The test that holds the property `owner`.
     pub fn test(&self, owner: &str) -> Option<&str> {
         self.properties
             .iter()
@@ -118,13 +110,11 @@ fn test(run: &Run<'_>, log: &Path) -> Result<String, Stop> {
         .env("PROPTEST_RNG_SEED", run.args.seed.to_string())
         .env_remove(BASELINE_ENV);
 
-    // A failing test is a baseline result, not a broken run.
     let (_, output) = process::run(command, log, &run.signals)?;
 
     Ok(output)
 }
 
-/// The properties to use and their units.
 fn records(run: &Run<'_>, output: &str) -> Result<(Vec<PropertyRecord>, Vec<UnitRecord>), Stop> {
     let package = &run.workspace.package;
     let chosen = &run.args.properties;
@@ -202,8 +192,6 @@ fn save(path: &Path, properties: &[PropertyRecord], units: &[UnitRecord]) -> Res
     })
 }
 
-/// One line for each oracle file, the failures under it, then the line that
-/// decides whether the result is provisional.
 fn report(workspace: &Workspace, baseline: &mut Baseline) {
     let files: BTreeSet<&str> = baseline
         .properties

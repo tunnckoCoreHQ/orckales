@@ -1,5 +1,3 @@
-//! The package under the gap check and where its files are.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -13,8 +11,6 @@ pub struct Workspace {
     pub root: PathBuf,
     pub target: PathBuf,
     pub package: String,
-    /// The package's directory, relative to the workspace root. It is empty
-    /// for a package at the root.
     pub package_dir: PathBuf,
 }
 
@@ -60,7 +56,6 @@ impl Workspace {
         })
     }
 
-    /// `cargo`, run from the workspace root.
     pub fn cargo(&self) -> Command {
         let mut command = Command::new(cargo());
         command.current_dir(&self.root);
@@ -68,7 +63,6 @@ impl Workspace {
         command
     }
 
-    /// The path of a workspace file, relative to the package.
     pub fn in_package<'a>(&self, file: &'a str) -> Option<&'a str> {
         let file = Path::new(file).strip_prefix(&self.package_dir).ok()?;
 
@@ -109,8 +103,6 @@ fn metadata(args: &Args) -> Result<Metadata, Stop> {
     })
 }
 
-/// The package named with `-p`, or else the one that holds the manifest or
-/// the current directory, or else the only one.
 fn pick<'a>(metadata: &'a Metadata, args: &Args) -> Result<&'a Package, Stop> {
     let names = || {
         metadata
@@ -178,8 +170,6 @@ mod tests {
 
     #[test]
     fn a_manifest_path_with_no_directory_picks_the_package_of_this_directory() {
-        // The tests of a package run in its directory, and the workspace of
-        // this one has more than one package.
         let given = Given::parse_from(["gaps", "--manifest-path", "Cargo.toml"]);
 
         let workspace = Workspace::locate(&given.args).unwrap_or_else(|_| panic!("refused"));

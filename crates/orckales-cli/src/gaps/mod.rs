@@ -1,6 +1,3 @@
-//! The gap check: which owned production code can change with no law
-//! rejecting the change.
-
 mod baseline;
 mod campaign;
 mod classify;
@@ -18,13 +15,8 @@ use self::process::Signals;
 use self::protocol::{EXIT_ERROR, EXIT_GAPS, EXIT_REFUSED, Stop, exit, say};
 use self::workspace::Workspace;
 
-/// The seed of the random campaign when `--seed` gives none: "orck" as a
-/// number. It is fixed so that two runs of the same code agree.
 const DEFAULT_SEED: u64 = 0x6f72_636b;
 
-/// What a run leaves in its output directory. A new run removes them first.
-/// The directory `build` stays: it holds the compiled dependencies, which
-/// the next run uses again.
 const OUTPUT_FILES: [&str; 6] = [
     "results.json",
     "summary.md",
@@ -89,7 +81,6 @@ pub struct Args {
 }
 
 impl Args {
-    /// The feature flags, as `cargo test` and `cargo mutants` both take them.
     pub fn features(&self) -> Vec<String> {
         let mut flags: Vec<String> = self
             .features
@@ -107,7 +98,6 @@ impl Args {
     }
 }
 
-/// What every step of one run works with.
 pub struct Run<'a> {
     pub args: &'a Args,
     pub workspace: Workspace,
@@ -116,9 +106,6 @@ pub struct Run<'a> {
 }
 
 impl Run<'_> {
-    /// `cargo mutants` on the package, with the features and the build
-    /// directory of the run. It does not read `.cargo/mutants.toml`: a
-    /// file there could take mutants out of the check.
     pub fn cargo_mutants(&self) -> std::process::Command {
         let mut command = self.workspace.cargo();
         command
@@ -131,10 +118,6 @@ impl Run<'_> {
             ])
             .args(self.args.features());
 
-        // One build directory for every run of cargo-mutants, so that the
-        // dependencies compile once. With more than one job each job keeps a
-        // directory of its own, as cargo-mutants does by default: two jobs in
-        // one directory would overwrite the binaries of each other.
         if self.args.jobs.unwrap_or(1) <= 1 {
             command.env("CARGO_TARGET_DIR", self.build());
         }
@@ -142,7 +125,6 @@ impl Run<'_> {
         command
     }
 
-    /// The build directory that every run of cargo-mutants shares.
     pub fn build(&self) -> PathBuf {
         self.out.join("build")
     }
@@ -172,7 +154,6 @@ pub fn run(args: Args) -> ExitCode {
     }
 }
 
-/// The three lines of a run that cannot start as asked.
 pub fn refuse(cause: &str, fix: &str) -> ExitCode {
     say("refused", cause);
     say("fix", fix);
@@ -181,8 +162,6 @@ pub fn refuse(cause: &str, fix: &str) -> ExitCode {
     exit(EXIT_REFUSED)
 }
 
-/// Writes `error.log` and returns its path, when the run has an output
-/// directory and the file can be written.
 fn keep_error(out: Option<&Path>, message: &str, log: &str) -> Option<PathBuf> {
     let path = out?.join("error.log");
     std::fs::write(&path, format!("{message}\n\n{log}\n")).ok()?;
@@ -269,7 +248,6 @@ fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
     report::finish(&run, &baseline, judged, &subjects.unowned)
 }
 
-/// The output directory, without the files of an earlier run.
 fn prepare_out(args: &Args, workspace: &Workspace) -> Result<PathBuf, Stop> {
     let out = match &args.out {
         Some(out) => std::path::absolute(out).map_err(|error| {

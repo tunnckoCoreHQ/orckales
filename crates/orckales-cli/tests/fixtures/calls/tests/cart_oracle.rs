@@ -39,8 +39,6 @@ oracle_property!(
             authority: "the doc comment of `total` in src/cart.rs",
             limits: "at most 5 prices that are multiples of 10 below 1000",
         },
-        // One function. The check follows its calls to `subtotal`, `tax`,
-        // and `round`.
         owns: &["src/cart.rs#total"],
         oracle: Total,
         histories: Histories::generated(prop::collection::vec(

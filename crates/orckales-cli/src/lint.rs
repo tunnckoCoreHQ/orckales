@@ -1,14 +1,10 @@
-//! `cargo orckales lint`: the oracle lints, run by `cargo dylint`.
-
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
 use crate::gaps::protocol::{EXIT_ERROR, EXIT_REFUSED, exit};
 
-/// The repository that holds the lints, and the tag of this release in it.
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const TAG: &str = concat!("v", env!("CARGO_PKG_VERSION"));
-/// Where the lints are in the repository.
 const LINTS: &str = "crates/orckales-lints";
 
 #[derive(clap::Args)]
@@ -62,8 +58,6 @@ fn missing_tool() -> Option<&'static str> {
     None
 }
 
-/// `cargo dylint` over every target, with the lints of this release unless
-/// `--lints` gives others.
 fn command(args: &Args) -> Command {
     let mut command = Command::new("cargo");
     command.arg("dylint");

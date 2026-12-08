@@ -18,7 +18,7 @@ pub fn signature(grams: u64) -> bool {
     grams > HEAVY
 }
 
-/// The cents of `euros`. No property owns this function.
+/// The cents of `euros`.
 pub fn cents(euros: u64) -> u64 {
     euros * 100
 }

@@ -1,5 +1,3 @@
-//! The runs of cargo-mutants over the judged mutants, read as they go.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
@@ -47,28 +45,19 @@ struct ScenarioMutant {
     name: String,
 }
 
-/// The mutants that one property answers for. One run of cargo-mutants
-/// gives every mutant the same tests, so each property has a run of its
-/// own, with its own test: a test of another oracle must not decide how a
-/// mutant ends, and a test that does not end must not hide the verdict of
-/// another owner.
 struct Group<'a> {
     owner: &'a str,
-    /// The names of its mutants.
     mutants: Vec<String>,
 }
 
-/// One mutant that cargo-mutants has a result for.
 struct Finished {
     name: String,
     ending: Ending,
     log: String,
 }
 
-/// What the runs so far say about one mutant.
 struct Pending {
     mutant: Mutant,
-    /// How many runs of its owners have no result for it yet.
     waits_for: usize,
     ending: Ending,
     records: Vec<Record>,
@@ -81,8 +70,6 @@ struct Progress {
     last_line: Instant,
 }
 
-/// Runs every mutant of `mutants` against the test of each of its owners,
-/// with the seed of the baseline, and says how each one ends.
 pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Mutant>) -> Result<Vec<Judged>, Stop> {
     if mutants.is_empty() {
         return Ok(Vec::new());
@@ -235,9 +222,6 @@ fn run_group(
     }
 }
 
-/// cargo-mutants builds each mutant in a copy of the package. When no
-/// mutant builds, the copy itself may not build, and then nothing was
-/// tested: a check of the copy with no mutant active tells the two apart.
 fn require_copy_builds(run: &Run<'_>, mutant: &Mutant) -> Result<(), Stop> {
     let mut command = run.cargo_mutants();
     command
@@ -277,8 +261,6 @@ fn command(run: &Run<'_>, baseline: &Baseline, group: &Group<'_>, directory: &Pa
         command.arg("--re").arg(format!("^{}$", escape(name)));
     }
 
-    // The arguments of `cargo test`, then those of the test binaries: only
-    // the tests of the owners run, and every one of them runs to its end.
     command
         .args(["--", "--tests", "--no-fail-fast", "--", "--exact"])
         .args(baseline.test(group.owner));
@@ -290,7 +272,6 @@ fn command(run: &Run<'_>, baseline: &Baseline, group: &Group<'_>, directory: &Pa
     command
 }
 
-/// The mutants of `waiting` that cargo-mutants has a result for.
 fn finished(results: &Path, waiting: &[String]) -> Vec<Finished> {
     let Ok(text) = std::fs::read_to_string(results.join("outcomes.json")) else {
         return Vec::new();
@@ -328,7 +309,6 @@ fn finished(results: &Path, waiting: &[String]) -> Vec<Finished> {
         .collect()
 }
 
-/// `text` as a regular expression that matches only `text`.
 fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {

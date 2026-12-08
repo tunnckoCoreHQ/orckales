@@ -1,14 +1,9 @@
-//! What one mutant's run says: which law rejected it, or which kind of gap
-//! it is.
-
 use orckales_core::evidence::{Outcome, Record, Route, UnitRecord};
 use serde::Serialize;
 
 use super::baseline::{Baseline, outcome_name};
 use super::subjects::Mutant;
 
-/// The classes of a mutant. Only `Killed` and `Unviable` are not gaps: only
-/// a law's verdict on a route that replays kills a mutant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Class {
@@ -47,14 +42,12 @@ impl Class {
     }
 }
 
-/// A law's verdict against a mutant.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Rejection {
     pub property: String,
     pub law: String,
     pub unit: String,
     pub route: Route,
-    /// The history that the law rejected, as its `Debug` text.
     pub history: Option<String>,
 }
 
@@ -63,15 +56,11 @@ pub struct Judged {
     #[serde(flatten)]
     pub mutant: Mutant,
     pub class: Class,
-    /// Every law verdict against the mutant, in the order the units ran. The
-    /// first one on a route that replays is the first law to reject.
     pub rejections: Vec<Rejection>,
-    /// The one thing to do about a gap.
     pub message: Option<String>,
 }
 
 impl Judged {
-    /// The first law to reject the mutant on a route that replays.
     pub fn first_law(&self) -> Option<&Rejection> {
         self.rejections
             .iter()
@@ -79,7 +68,6 @@ impl Judged {
     }
 }
 
-/// How cargo-mutants says the run of a mutant ended.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Ending {
     Tested,
@@ -88,8 +76,6 @@ pub enum Ending {
 }
 
 impl Ending {
-    /// How a mutant ended that ended as `self` in the run of one owner and
-    /// as `other` in the run of another.
     pub fn with(self, other: Ending) -> Ending {
         match (self, other) {
             (Ending::Unviable, _) | (_, Ending::Unviable) => Ending::Unviable,
@@ -99,7 +85,6 @@ impl Ending {
     }
 }
 
-/// What a unit that passes with no mutant active did under the mutant.
 struct Seen<'a> {
     baseline: &'a UnitRecord,
     mutant: Option<&'a UnitRecord>,
@@ -249,9 +234,6 @@ fn gap(seen: &[Seen<'_>], rejections: &[Rejection], ending: Ending) -> (Class, O
     survivor(seen)
 }
 
-/// A mutant that every unit passed. A changed trace is an observation that
-/// no law judged; more work for the same trace is a lost shortcut; and the
-/// same trace for the same work is code that no history observes.
 fn survivor(seen: &[Seen<'_>]) -> (Class, Option<String>) {
     let pairs = || {
         seen.iter()
@@ -296,8 +278,6 @@ fn survivor(seen: &[Seen<'_>]) -> (Class, Option<String>) {
     (Class::NotObserved, Some(message))
 }
 
-/// A work bound that accepts the unmodified code and rejects the mutant:
-/// halfway between the two, as a ratio with one decimal.
 fn bound_between(before: u64, after: u64) -> String {
     if before == 0 {
         return "1.0".to_string();
@@ -348,8 +328,6 @@ mod tests {
         ]
     }
 
-    /// The units of a mutant run: the passing ones, with `change` applied to
-    /// the one named `name`.
     fn with(name: &str, change: impl Fn(&mut UnitRecord)) -> Vec<UnitRecord> {
         let mut units = passing();
         change(
@@ -485,7 +463,6 @@ mod tests {
         let judged = class_of(Ending::Tested, with(CAMPAIGN, |unit| unit.work = 120));
 
         assert_eq!(judged.class, Class::ExtraWork);
-        // Halfway between 1 and the ratio 3.
         assert!(judged.message.unwrap().contains("work: Some(2.0)"));
     }
 

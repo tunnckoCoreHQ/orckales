@@ -1,5 +1,3 @@
-//! Observations: the public facts a driver records, as data.
-
 use serde::Serialize;
 use serde_json::Value;
 

@@ -6,7 +6,6 @@ edition = "2024"
 license = "Apache-2.0"
 publish = false
 
-# Not a member of the repository's workspace: the gap check runs on it alone.
 [workspace]
 
 [dependencies]
