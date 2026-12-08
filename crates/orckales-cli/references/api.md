@@ -172,7 +172,7 @@ Property { .. }
 
 | Method | Wrong answer |
 | --- | --- |
-| `calibrate_trace` | A corrupted copy of the clean trace. The closure returns `None` when nothing applies, which fails the calibration. `Trace::replace` makes the copy. |
+| `calibrate_trace` | A corrupted copy of the clean trace. The closure returns `None` when nothing applies, which fails the calibration. `Trace::replace` or `Trace::new` makes the copy. |
 | `calibrate_driver` | A mutant driver, such as production set up wrongly. The check must reject what it records. A mutant driver that panics rejects nothing. |
 | `with_difference` | Text that the difference of the last calibration's violation must contain. |
 
@@ -252,9 +252,16 @@ trace.at("call")                    // Vec<&Value>, in order
 trace.observations()                // &[Observation { checkpoint, value }]
 trace.replace("slug", wrong)        // Option<Trace>, for a calibration
 trace.reached()                     // Vec<String>
+
+Trace::new(observations)            // Trace, from a Vec<Observation>
+REACH                               // "reach", the checkpoint of observe.reach
 ```
 
 A checkpoint is the named point where the contract owes an observable result. Record public facts only: return values, errors, and the results of public read methods.
+
+`Trace::new(observations)` makes a trace from a list of observations. A calibration needs it for a wrong answer that `Trace::replace` cannot make, because `replace` changes only the first observation at a checkpoint. Copy the clean observations with `trace.observations().to_vec()`, change, add, or remove one, and return `Some(Trace::new(observations))`.
+
+`REACH` is the checkpoint `"reach"`. `observe.reach(state)` records the state there, and `trace.reached()` reads it. Use the constant to read or to corrupt those observations, as in `trace.at(REACH)`. Any text that a driver records at that checkpoint counts as a reported state.
 
 `float(value)` is the data of an `f64`. JSON has no number for NaN or for an infinity, so a plain `f64` records each of them as `null`. `float` records them as the texts `NaN`, `inf`, and `-inf`, and it records every other float as its number, which keeps the sign of zero. Use it for the observed float in the driver and for the owed float in the check. Convert an `f32` with `f64::from`.
 
