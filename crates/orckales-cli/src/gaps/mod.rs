@@ -7,6 +7,7 @@ mod classify;
 mod process;
 mod protocol;
 mod report;
+mod source;
 mod subjects;
 mod workspace;
 
@@ -115,6 +116,32 @@ pub struct Run<'a> {
 }
 
 impl Run<'_> {
+    /// `cargo mutants` on the package, with the features and the build
+    /// directory of the run. It does not read `.cargo/mutants.toml`: a
+    /// file there could take mutants out of the check.
+    pub fn cargo_mutants(&self) -> std::process::Command {
+        let mut command = self.workspace.cargo();
+        command
+            .args([
+                "mutants",
+                "-p",
+                &self.workspace.package,
+                "--colors=never",
+                "--no-config",
+            ])
+            .args(self.args.features());
+
+        // One build directory for every run of cargo-mutants, so that the
+        // dependencies compile once. With more than one job each job keeps a
+        // directory of its own, as cargo-mutants does by default: two jobs in
+        // one directory would overwrite the binaries of each other.
+        if self.args.jobs.unwrap_or(1) <= 1 {
+            command.env("CARGO_TARGET_DIR", self.build());
+        }
+
+        command
+    }
+
     /// The build directory that every run of cargo-mutants shares.
     pub fn build(&self) -> PathBuf {
         self.out.join("build")
@@ -213,10 +240,31 @@ fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
             ),
         );
     }
+    for mutant in &subjects.excluded {
+        say(
+            "excluded",
+            format!(
+                "{} L{} {} mutants::skip",
+                mutant.place(),
+                mutant.line,
+                mutant.id
+            ),
+        );
+    }
+    if subjects.probe_only > 0 {
+        say(
+            "note",
+            format!(
+                "{} mutants of probe-only code are left out: the arguments of `probe`, `work::add`, and `work::tick` report to the oracle and change no behavior",
+                subjects.probe_only
+            ),
+        );
+    }
     run.signals.check()?;
 
     let mut judged = campaign::run(&run, &baseline, subjects.judged)?;
     judged.extend(subjects.blocked.into_iter().map(classify::blocked));
+    judged.extend(subjects.excluded.into_iter().map(classify::excluded));
 
     report::finish(&run, &baseline, judged, &subjects.unowned)
 }

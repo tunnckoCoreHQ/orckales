@@ -32,7 +32,8 @@ oracle_property!(
             authority: "the doc comment of `steps` in src/steps.rs",
             limits: "numbers below 10",
         },
-        owns: &["src/steps.rs"],
+        // `steps` calls `is_zero`, so this property answers for `is_zero` too.
+        owns: &["src/steps.rs#steps"],
         oracle: Steps,
         histories: Histories::generated(0u64..10)
             .fixed_seeds(&[1])

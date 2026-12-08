@@ -76,14 +76,14 @@ jobs:
       - run:
           name: Format of the fixtures
           command: |
-            for fixture in weak outside scoped; do
+            for fixture in weak outside scoped calls; do
               cargo fmt --check --manifest-path "crates/orckales-cli/tests/fixtures/$fixture/Cargo.toml"
             done
       - run: cargo clippy --all-targets -- -D warnings
       - run:
           name: Clippy on the fixtures
           command: |
-            for fixture in weak outside scoped; do
+            for fixture in weak outside scoped calls; do
               cargo clippy --all-targets --manifest-path "crates/orckales-cli/tests/fixtures/$fixture/Cargo.toml" -- -D warnings
             done
       - run:

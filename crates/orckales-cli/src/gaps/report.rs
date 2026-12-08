@@ -189,6 +189,9 @@ fn legend(class: Class) -> &'static str {
         Class::Blocked => {
             "Every owner fails with no mutant active, so nothing judged the mutant. Make the owner pass, then check again."
         }
+        Class::Excluded => {
+            "A `mutants::skip` attribute hides owned code from cargo-mutants, so no mutant of it was judged. Remove the attribute."
+        }
         Class::Killed | Class::Unviable => "Not a gap.",
     }
 }

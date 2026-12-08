@@ -1,7 +1,7 @@
 //! The mutants of the selected files, and the properties that answer for
 //! each of them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use orckales_core::evidence::PropertyRecord;
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::Run;
 use super::baseline::Baseline;
 use super::protocol::{Stop, say};
+use super::source::{Position, Source};
 use super::workspace::Workspace;
 
 const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
@@ -41,6 +42,7 @@ impl Mutant {
     }
 }
 
+#[derive(Default)]
 pub struct Subjects {
     /// Mutants that at least one passing unit of an owner judges.
     pub judged: Vec<Mutant>,
@@ -48,6 +50,11 @@ pub struct Subjects {
     pub blocked: Vec<Mutant>,
     /// Mutants of the selected files that no property answers for.
     pub unowned: Vec<Mutant>,
+    /// Owned code that a `mutants::skip` attribute hides from cargo-mutants,
+    /// one entry for each attribute.
+    pub excluded: Vec<Mutant>,
+    /// How many mutants are in calls that only report to the oracle.
+    pub probe_only: usize,
 }
 
 #[derive(Deserialize)]
@@ -65,12 +72,14 @@ struct ListedFunction {
 
 #[derive(Deserialize)]
 struct Span {
-    start: Position,
+    start: ListedPosition,
+    end: ListedPosition,
 }
 
 #[derive(Deserialize)]
-struct Position {
+struct ListedPosition {
     line: u32,
+    column: u32,
 }
 
 /// One `owns` entry: a file, and optionally a path in it.
@@ -80,31 +89,129 @@ struct Owned<'a> {
     path: Option<&'a str>,
 }
 
+/// Which property answers for which code: by its `owns` entries, and by the
+/// functions that the code of those entries reaches.
+struct Ownership<'a> {
+    entries: &'a [Owned<'a>],
+    source: &'a Source,
+    /// The functions that each property reaches, as places in
+    /// `source.functions`.
+    reached: BTreeMap<&'a str, BTreeSet<usize>>,
+}
+
+impl<'a> Ownership<'a> {
+    fn new(entries: &'a [Owned<'a>], source: &'a Source) -> Self {
+        let mut seeds: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
+        for entry in entries {
+            let named = source
+                .functions
+                .iter()
+                .enumerate()
+                .filter(|(_, function)| function.file == entry.file)
+                .filter(|(_, function)| entry.path.is_none_or(|path| within(path, &function.path)))
+                .map(|(index, _)| index);
+            seeds.entry(entry.property).or_default().extend(named);
+        }
+
+        Self {
+            entries,
+            source,
+            reached: seeds
+                .into_iter()
+                .map(|(property, seeds)| (property, source.reached(&seeds)))
+                .collect(),
+        }
+    }
+
+    /// The properties that answer for `line` of `file`, which is in the
+    /// function `function`.
+    fn owners(&self, file: &str, line: u32, function: Option<&str>) -> BTreeSet<&'a str> {
+        let named = self
+            .entries
+            .iter()
+            .filter(|entry| entry.file == file)
+            .filter(|entry| match (entry.path, function) {
+                (None, _) => true,
+                (Some(path), Some(function)) => within(path, function),
+                (Some(_), None) => false,
+            })
+            .map(|entry| entry.property);
+        let reached = self
+            .reached
+            .iter()
+            .filter(|(_, functions)| {
+                functions.iter().any(|index| {
+                    let function = &self.source.functions[*index];
+
+                    function.file == file && function.lines.holds(line)
+                })
+            })
+            .map(|(property, _)| *property);
+
+        named.chain(reached).collect()
+    }
+
+    /// The files that hold owned code.
+    fn files(&self) -> BTreeSet<&'a str> {
+        let reached = self
+            .reached
+            .values()
+            .flatten()
+            .map(|index| self.source.functions[*index].file.as_str());
+
+        self.entries
+            .iter()
+            .map(|entry| entry.file)
+            .chain(reached)
+            .collect()
+    }
+}
+
 pub fn collect(run: &Run<'_>, baseline: &Baseline) -> Result<Subjects, Stop> {
     let workspace = &run.workspace;
     let owned = owned(&baseline.properties);
     require_files(workspace, &owned)?;
 
+    let listed = list(run)?;
+    let entry_files: BTreeSet<&str> = owned.iter().map(|entry| entry.file).collect();
+    let source = Source::read(&workspace.root.join(&workspace.package_dir), &entry_files);
+    for (file, reason) in &source.unread {
+        say(
+            "note",
+            format!("cannot read {file} as Rust source, so no call from it is followed: {reason}"),
+        );
+    }
+    let ownership = Ownership::new(&owned, &source);
+
     let selected: BTreeSet<&str> = match run.args.sources.as_slice() {
-        [] => owned.iter().map(|entry| entry.file).collect(),
+        [] => ownership.files(),
         sources => sources.iter().map(String::as_str).collect(),
     };
     require_sources(workspace, &selected)?;
 
-    let mut subjects = Subjects {
-        judged: Vec::new(),
-        blocked: Vec::new(),
-        unowned: Vec::new(),
-    };
-    for listed in list(run)? {
+    let mut subjects = Subjects::default();
+    for listed in &listed {
         let Some(file) = workspace.in_package(&listed.file) else {
             continue;
         };
         if !selected.contains(file) {
             continue;
         }
+        let span = &listed.span;
+        let from = Position {
+            line: span.start.line,
+            column: span.start.column,
+        };
+        let to = Position {
+            line: span.end.line,
+            column: span.end.column,
+        };
+        if source.in_probe(file, from, to) {
+            subjects.probe_only += 1;
+            continue;
+        }
 
-        let mutant = mutant(&listed, file, &owned);
+        let mutant = mutant(listed, file, &ownership);
         if mutant.owners.is_empty() {
             subjects.unowned.push(mutant);
         } else if mutant
@@ -117,6 +224,7 @@ pub fn collect(run: &Run<'_>, baseline: &Baseline) -> Result<Subjects, Stop> {
             subjects.blocked.push(mutant);
         }
     }
+    subjects.excluded = excluded(&source, &ownership, &selected);
 
     note_idle_entries(&owned, &selected, &subjects);
 
@@ -182,10 +290,8 @@ fn require_sources(workspace: &Workspace, selected: &BTreeSet<&str>) -> Result<(
 
 fn list(run: &Run<'_>) -> Result<Vec<Listed>, Stop> {
     let output = run
-        .workspace
-        .cargo()
-        .args(["mutants", "--list", "--json", "-p", &run.workspace.package])
-        .args(run.args.features())
+        .cargo_mutants()
+        .args(["--list", "--json"])
         .output()
         .map_err(|error| Stop::failed("cannot start cargo-mutants", error.to_string()))?;
     // An interrupt from the terminal also ends the listing, and then the
@@ -206,24 +312,15 @@ fn list(run: &Run<'_>) -> Result<Vec<Listed>, Stop> {
     })
 }
 
-fn mutant(listed: &Listed, file: &str, owned: &[Owned<'_>]) -> Mutant {
+fn mutant(listed: &Listed, file: &str, ownership: &Ownership<'_>) -> Mutant {
     let function = listed
         .function
         .as_ref()
         .map(|function| plain_path(&function.function_name));
-    let owners: BTreeSet<&str> = owned
-        .iter()
-        .filter(|entry| entry.file == file)
-        .filter(|entry| match (entry.path, &function) {
-            (None, _) => true,
-            (Some(path), Some(function)) => within(path, function),
-            (Some(_), None) => false,
-        })
-        .map(|entry| entry.property)
-        .collect();
+    let owners = ownership.owners(file, listed.span.start.line, function.as_deref());
 
     Mutant {
-        id: id(&listed.name),
+        id: id('m', &listed.name),
         name: listed.name.clone(),
         file: file.to_string(),
         line: listed.span.start.line,
@@ -231,6 +328,50 @@ fn mutant(listed: &Listed, file: &str, owned: &[Owned<'_>]) -> Mutant {
         change: change(&listed.name),
         owners: owners.into_iter().map(str::to_string).collect(),
     }
+}
+
+/// The owned code that a `mutants::skip` attribute hides. cargo-mutants
+/// makes no mutant there, so the check would judge nothing and say nothing.
+fn excluded(source: &Source, ownership: &Ownership<'_>, selected: &BTreeSet<&str>) -> Vec<Mutant> {
+    source
+        .skips
+        .iter()
+        .filter(|skip| selected.contains(skip.file.as_str()))
+        .filter_map(|skip| {
+            let hidden: Vec<_> = source
+                .functions
+                .iter()
+                .filter(|function| {
+                    function.file == skip.file && function.lines.overlaps(skip.hides)
+                })
+                .collect();
+            let owners: BTreeSet<&str> = hidden
+                .iter()
+                .flat_map(|function| {
+                    ownership.owners(&function.file, function.lines.first, Some(&function.path))
+                })
+                .collect();
+            if owners.is_empty() {
+                return None;
+            }
+
+            let name = format!("{}:{}: mutants::skip", skip.file, skip.line);
+            let function = match hidden.as_slice() {
+                [function] => Some(function.path.clone()),
+                _ => None,
+            };
+
+            Some(Mutant {
+                id: id('x', &name),
+                name,
+                file: skip.file.clone(),
+                line: skip.line,
+                function,
+                change: "`mutants::skip` hides this code from the check".to_string(),
+                owners: owners.into_iter().map(str::to_string).collect(),
+            })
+        })
+        .collect()
 }
 
 /// What the mutant changes: its name without the place in front.
@@ -241,12 +382,12 @@ fn change(name: &str) -> String {
     }
 }
 
-fn id(name: &str) -> String {
+fn id(kind: char, name: &str) -> String {
     let hash = name.bytes().fold(HASH_START, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(HASH_PRIME)
     });
 
-    format!("m{:08x}", hash >> 32)
+    format!("{kind}{:08x}", hash >> 32)
 }
 
 /// The path of a function as an `owns` entry writes it: `Memo<K, V>::get`
@@ -359,11 +500,11 @@ mod tests {
         let name = "src/slug.rs:23:9: replace is_slug -> bool with true";
 
         assert_eq!(change(name), "replace is_slug -> bool with true");
-        assert_eq!(id(name), id(name));
+        assert_eq!(id('m', name), id('m', name));
         assert_ne!(
-            id(name),
-            id("src/slug.rs:23:9: replace is_slug -> bool with false")
+            id('m', name),
+            id('m', "src/slug.rs:23:9: replace is_slug -> bool with false")
         );
-        assert_eq!(id(name).len(), 9);
+        assert_eq!(id('m', name).len(), 9);
     }
 }

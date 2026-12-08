@@ -34,8 +34,8 @@ It needs `cargo-mutants` on the path: `cargo install --locked cargo-mutants`. It
 
 1. It builds the tests of the package. A build failure refuses the run.
 2. It runs the baseline: every test target of the package with no mutant active, with `ORCKALES_EVIDENCE=1` and the seed. Each property writes its law record and one record for each unit.
-3. It lists the mutants of the package with cargo-mutants and keeps the mutants that a property owns.
-4. It runs cargo-mutants once for each set of owners, with the same seed and with the baseline records. A mutant runs the tests of its own owners and no other test, so a test of another oracle cannot decide how the mutant ends. Every run builds in the directory `build`, so the dependencies compile once.
+3. It lists the mutants of the package with cargo-mutants, and it reads the source of the package to find the functions that owned code calls. It keeps the mutants that a property owns. It leaves out the mutants of probe-only code.
+4. It runs cargo-mutants once for each property that owns a mutant, with the same seed and with the baseline records. A run gives its mutants the test of that one property and no other test. A test of another oracle cannot decide how a mutant ends, and a test that does not end cannot hide the verdict of another owner. Every run builds in the directory `build`, so the dependencies compile once.
 5. It classifies each mutant, writes `results.json` and `summary.md`, and prints the result.
 
 ## Ownership
@@ -44,10 +44,17 @@ A property answers for the code in its `owns` list. An entry is a source file re
 
 - A file entry owns every mutant in the file.
 - A path entry owns a mutant when the path is a run of whole `::` segments of the function that holds the mutant. Generic parameters do not count: `Memo<K, V>::get` matches `Memo::get`, `Memo`, and `get`.
-- A mutant with more than one owner is judged with the units of each owner.
+- A property that owns a function also owns the functions that the function reaches, in every file of the package. The check follows a reference that names its target by a path: `helper(..)`, `module::helper(..)`, `Self::helper(..)`, `self.helper(..)`, `Type::new(..)`, and a function passed by name. It follows the `use` items of the file.
+- A mutant with more than one owner runs once for each owner. A law verdict of any owner kills it.
 - A mutant in a selected file that no property owns is unowned. The check does not judge it. It prints a `note unowned` line and lists the mutant in the report.
 
-The check does not follow calls. A helper function belongs to a property only when an entry names its file or its path.
+The check reads the source and knows no types. It does not follow a method call on a value other than `self`, a trait object, or a macro that builds the call. Name such a function in `owns`. A file that holds a reached function is checked too, and its other functions show as unowned.
+
+## Code that the check leaves out or names
+
+- **Probe-only code.** The arguments of `orckales_core::probe`, `work::add`, and `work::tick` report to the oracle and change no behavior of production. The check judges no mutant inside such a call, and one `note` line gives their count.
+- **`mutants::skip`.** cargo-mutants makes no mutant of code under this attribute. On owned code the attribute is a gap of class `excluded`, because the check judged nothing there.
+- **`.cargo/mutants.toml`.** The check does not read it. A file there cannot take a mutant out of the check.
 
 ## Output lines
 
@@ -57,10 +64,11 @@ Every line starts with `orckales: <kind>`. The lines of one failing unit are ind
 | --- | --- | --- |
 | `config` | First. | `package <name>, seed <n>, out <dir>` |
 | `baseline` | Once for each oracle file, then once for all. | `pass <file>: <n> properties, <u> units`, or `fail <file>: <k> of <n> properties fail`, then `all <n> oracle files pass` or `<k> of <n> oracle files failed (provisional)` |
-| `note` | Before the mutants run. | `unowned <place> L<line> <change>`, or an `owns` path that no mutant is in. |
+| `note` | Before the mutants run. | `unowned <place> L<line> <change>`, an `owns` path that no mutant is in, or `<n> mutants of probe-only code are left out` |
+| `excluded` | Before the mutants run. | `<place> L<line> <id> mutants::skip` for an attribute that hides owned code. |
 | `blocked` | Before the mutants run. | `<place> L<line> <id> <change>` for a mutant whose owners all fail in the baseline. |
 | `progress` | After each mutant. | `<done>/<total> <class> <id> <change>` |
-| `busy` | Every 30 seconds without a result. | `<done>/<total> mutants after <s>s` |
+| `busy` | Every 30 seconds without a result. | `<done>/<total> mutants after <s>s, with the test of <property>` |
 | `summary` | After the last mutant. | `<n> mutants in owned code: <k> killed, <g> gaps, <u> unviable; <w> unowned`, then ` (provisional)` when an oracle file failed in the baseline |
 | `legend` | Once for each class of gap that is present. | `<class>: <what it is and what to do>` |
 | `function` | Before the gaps of one place. | `<file>#<function>` |
@@ -71,7 +79,7 @@ Every line starts with `orckales: <kind>`. The lines of one failing unit are ind
 
 The under-lines of a failing baseline unit are `failing: <property> | <unit>`, `law: <law>` or `failure: <kind>`, `difference:`, `counterexample:`, and `replay:`.
 
-A `<place>` is `<file>#<function>`, with the file relative to the package. An `<id>` is `m` and 8 hex digits, and it stays the same between runs while the mutant stays the same.
+A `<place>` is `<file>#<function>`, with the file relative to the package. An `<id>` is `m` and 8 hex digits, and it stays the same between runs while the mutant stays the same. The id of an `excluded` entry starts with `x`. Such an entry counts as one mutant in the totals.
 
 ## Exit codes
 
@@ -100,6 +108,7 @@ A mutant has one class. Only `killed` and `unviable` are not gaps.
 | `framework-error` | Only a framework check failed, such as reach. It judges no behavior. | State the law that decides the outcome, and let it reject the change. |
 | `timeout` | The owner tests did not end in time. | Bound their run, and let a law reject a run that does not end. |
 | `blocked` | Every owner fails with no mutant active, so nothing judged the mutant. | Make the owner pass, then check again. |
+| `excluded` | A `mutants::skip` attribute hides owned code from cargo-mutants, so no mutant of it was judged. | Remove the attribute. |
 
 The check tests for the classes in this order: a law verdict on a route that replays, a law verdict in the random campaign, a timeout, a crash, a framework failure, a changed trace, more work, and then `not-observed`.
 
@@ -133,7 +142,7 @@ The output directory holds these files. A new run removes the files of the run b
 | `results.json` | The same result as data: `protocol`, `package`, `seed`, `provisional`, `counts`, `properties`, `mutants`, and `unowned`. Each mutant has `id`, `name`, `file`, `line`, `function`, `change`, `owners`, `class`, `rejections`, and `message`. |
 | `baseline.jsonl` | The evidence records of the baseline, one JSON object on each line. |
 | `baseline.log` | The output of the baseline tests. |
-| `mutants/<n>/` | One directory for each set of owners: `cargo-mutants.log` with the output of cargo-mutants, and `mutants.out/` with one log for each mutant. |
+| `mutants/<n>/` | One directory for each property that owns a mutant, in the order of the property ids: `cargo-mutants.log` with the output of cargo-mutants, and `mutants.out/` with one log for each mutant. |
 | `build/` | The build directory of the mutants. A new run keeps it, so the dependencies do not compile again. |
 | `copy-check.log`, `copy-check/` | The check of the unchanged copy, which runs only when no mutant built. |
 | `error.log` | The output of the tool that failed, after exit code 3. |

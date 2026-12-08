@@ -297,18 +297,36 @@ fn only_the_tests_of_its_owners_judge_a_mutant() {
 
     let output = gaps_of("scoped", &["--timeout", "8", "--deny-gaps"], out.path());
     let lines = lines(&output);
-    let results: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(out.path().join("results.json")).unwrap())
-            .unwrap();
+    let read = |file: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(out.path().join(file)).unwrap()).unwrap()
+    };
+    let results = read("results.json");
 
-    // With `is_zero` always false, `steps` never ends. The oracle of `steps`
-    // does not own `is_zero`, so its test does not run for this mutant, and
-    // the law of the owner rejects the mutant.
+    // With `is_zero` always false, `steps` never ends. Two properties
+    // answer for `is_zero`: the one that owns its file, and the one that
+    // owns `steps`, which calls it. The test of the second runs without
+    // end, and the law of the first still rejects the mutant.
     let endless = mutant(&results, "replace is_zero -> bool with false");
+    assert_eq!(
+        endless["owners"],
+        serde_json::json!(["steps-count", "zero-is-zero"])
+    );
     assert_eq!(endless["class"], "killed", "{}", lines.join("\n"));
-    assert_eq!(endless["owners"], serde_json::json!(["zero-is-zero"]));
     assert_eq!(endless["rejections"][0]["property"], "zero-is-zero");
     assert!(!has(&lines, "orckales: gap timeout"));
+
+    // The driver of `twice-doubles` calls `steps` and does not own it, so
+    // its test would not end under that mutant either. Its run of
+    // cargo-mutants, the second of three, holds the mutants of `twice` only.
+    let of_twice = read("mutants/2/mutants.out/mutants.json");
+    let names: Vec<&str> = of_twice
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|mutant| mutant["name"].as_str().unwrap())
+        .collect();
+    assert!(!names.is_empty());
+    assert!(names.iter().all(|name| name.contains("twice")), "{names:?}");
 }
 
 /// The gap check with its output in a pipe, and the lines it wrote before
@@ -358,4 +376,55 @@ fn a_reader_that_goes_away_stops_the_run_and_its_child_processes() {
         assert!(Instant::now() < deadline, "still running: {left:?}");
         std::thread::sleep(Duration::from_millis(200));
     }
+}
+
+#[test]
+fn ownership_follows_calls_and_hidden_or_probe_only_code_is_named() {
+    let out = tempfile::tempdir().unwrap();
+
+    let output = gaps_of("calls", &["--deny-gaps"], out.path());
+    let lines = lines(&output);
+    let results: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.path().join("results.json")).unwrap())
+            .unwrap();
+
+    // The property owns `src/cart.rs#total` only. `total` calls `subtotal`
+    // in its file and `round` in another file, so it answers for both.
+    for change in [
+        "replace total -> u64 with 0",
+        "replace subtotal -> u64 with 0",
+        "replace round -> u64 with 0",
+        "replace % with + in round",
+    ] {
+        let reached = mutant(&results, change);
+        assert_eq!(reached["class"], "killed", "{change}");
+        assert_eq!(reached["owners"], serde_json::json!(["cart-total"]));
+    }
+
+    // The file of `round` is checked without a `--source`, and a function
+    // there that `total` does not reach has no owner.
+    assert_lines(
+        &lines,
+        &[
+            "orckales: note unowned src/money.rs#double L",
+            // The arguments of `work::add` change no behavior.
+            "orckales: note 2 mutants of probe-only code are left out",
+            // `tax` is owned through the call, and an attribute hides it.
+            "orckales: excluded src/cart.rs#tax L17 ",
+            "orckales: legend excluded: ",
+            "orckales: gap excluded L17 ",
+        ],
+    );
+    assert!(
+        results["mutants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|mutant| mutant["change"] != "replace + with - in total"),
+        "a mutant of a work count was judged"
+    );
+
+    // The hidden code is the one gap, and `--deny-gaps` makes it exit code 1.
+    assert_eq!(results["counts"]["gaps"], 1);
+    assert_eq!(output.status.code(), Some(1), "{}", lines.join("\n"));
 }

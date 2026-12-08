@@ -40,13 +40,12 @@ impl Baseline {
         })
     }
 
-    /// The tests that hold the properties `owners`.
-    pub fn tests<'a>(&'a self, owners: &[String]) -> BTreeSet<&'a str> {
+    /// The test that holds the property `owner`.
+    pub fn test(&self, owner: &str) -> Option<&str> {
         self.properties
             .iter()
-            .filter(|property| owners.contains(&property.id))
+            .find(|property| property.id == owner)
             .map(|property| property.test.as_str())
-            .collect()
     }
 
     fn units_of<'a>(&'a self, property: &'a str) -> impl Iterator<Item = &'a UnitRecord> {

@@ -1,6 +1,6 @@
 [package]
 name = "orckales-scoped"
-description = "A crate where a mutant of one oracle's code makes the test of another oracle run without end. The tests of cargo-orckales check that only the tests of a mutant's owners judge it."
+description = "A crate where a mutant of the code of one oracle makes the test of another oracle run without end. The tests of cargo-orckales check that only the tests of the owners of a mutant judge it."
 version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"

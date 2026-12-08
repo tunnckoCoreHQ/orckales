@@ -21,6 +21,7 @@ pub enum Class {
     ExtraWork,
     NotObserved,
     Blocked,
+    Excluded,
     Unviable,
 }
 
@@ -36,6 +37,7 @@ impl Class {
             Class::ExtraWork => "extra-work",
             Class::NotObserved => "not-observed",
             Class::Blocked => "blocked",
+            Class::Excluded => "excluded",
             Class::Unviable => "unviable",
         }
     }
@@ -85,6 +87,18 @@ pub enum Ending {
     Unviable,
 }
 
+impl Ending {
+    /// How a mutant ended that ended as `self` in the run of one owner and
+    /// as `other` in the run of another.
+    pub fn with(self, other: Ending) -> Ending {
+        match (self, other) {
+            (Ending::Unviable, _) | (_, Ending::Unviable) => Ending::Unviable,
+            (Ending::Timeout, _) | (_, Ending::Timeout) => Ending::Timeout,
+            (Ending::Tested, Ending::Tested) => Ending::Tested,
+        }
+    }
+}
+
 /// What a unit that passes with no mutant active did under the mutant.
 struct Seen<'a> {
     baseline: &'a UnitRecord,
@@ -105,6 +119,20 @@ pub fn blocked(mutant: Mutant) -> Judged {
     Judged {
         mutant,
         class: Class::Blocked,
+        rejections: Vec::new(),
+        message: Some(message),
+    }
+}
+
+pub fn excluded(mutant: Mutant) -> Judged {
+    let message = format!(
+        "Remove the `mutants::skip` attribute at line {}. It hides this code from cargo-mutants, so no mutant of it was judged, and a gap there stays unseen.",
+        mutant.line
+    );
+
+    Judged {
+        mutant,
+        class: Class::Excluded,
         rejections: Vec::new(),
         message: Some(message),
     }

@@ -10,3 +10,8 @@ pub fn steps(mut number: u64) -> u64 {
 
     steps
 }
+
+/// Two times `number`.
+pub fn twice(number: u64) -> u64 {
+    number * 2
+}
