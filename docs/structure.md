@@ -45,6 +45,7 @@ orckales/
 │   │   │       ├── protocol.rs     # The output lines and the ways a run stops
 │   │   │       ├── process.rs      # Child processes, process groups, signals
 │   │   │       ├── workspace.rs    # The package under check, from `cargo metadata`
+│   │   │       ├── out.rs          # The out directory and the name of each file in it
 │   │   │       ├── baseline.rs     # The tests with no mutant active
 │   │   │       ├── cargo_mutants.rs # cargo-mutants: its commands, its files, its exit codes
 │   │   │       ├── source.rs       # The functions, calls, probe calls, and skip attributes of the package
@@ -103,6 +104,7 @@ orckales/
 - Only `HistoryRef::select` in `calibration.rs` finds the history that a `HistoryRef` names. `property.rs` asks it whether a calibration selects a history, and `run/units.rs` asks it for the history to corrupt.
 - In `orckales-core/src/run`, only `judge.rs` calls the model, the driver, and the check of an oracle. `units.rs` runs the units and writes no record. `report.rs` turns a finished unit into its record and into the failure report. `mod.rs` joins the three behind `run`.
 - In `orckales-cli/src/gaps`, only `protocol.rs` prints output lines, and only `process.rs` starts child processes. A child that ends at once goes through `process::output`, so an interrupt is the reason a run stops, and never the failure of the child that the interrupt ended.
+- Only `gaps/out.rs` names the files and the directories that a gap check writes in the out directory. The other modules ask `OutDirectory` for each path. The files that cargo-mutants names stay in `cargo_mutants.rs`.
 - Only `gaps/cargo_mutants.rs` knows the flags, the files, and the exit codes of cargo-mutants. `campaign.rs` decides which mutants each owner tests and when a mutant has every result.
 - Only `gaps/ownership.rs` decides which properties answer for a place in the source. `subjects.rs` asks it, and `source.rs` gives it the functions and their calls.
 - A file of the package has one name in the gap check, relative to the package. `Workspace::file` in `gaps/workspace.rs` gives it for each `owns` entry and each `--source`, however the path is written.
@@ -117,3 +119,4 @@ orckales/
 - 2026-12-09: `HistoryRef::select` is the one lookup of the history that a `HistoryRef` names
 - 2026-12-09: `evidence.rs` owns the rule that only a violation names a law
 - 2026-12-09: `evidence.rs` owns `Fnv1a`, the one hash of the trace hashes and of the ids of the gap check
+- 2026-12-09: `out.rs` in the gap check, the one owner of the names in the out directory

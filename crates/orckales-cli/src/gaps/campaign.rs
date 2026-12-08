@@ -10,6 +10,7 @@ use super::Run;
 use super::baseline::Baseline;
 use super::cargo_mutants::{self, Ending, Finished, TestRun};
 use super::classify::{Class, Judged, classify};
+use super::out::OwnerRunFiles;
 use super::process::{self, Running};
 use super::protocol::{Stop, say};
 use super::subjects::Mutant;
@@ -61,22 +62,15 @@ pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Mutant>) -> Result<V
     let mut tally = Tally::new(mutants, judges);
 
     for (index, owner_run) in owner_runs.iter().enumerate() {
-        let directory = run.out.join("mutants").join((index + 1).to_string());
-        std::fs::create_dir_all(&directory).map_err(|error| {
+        let files = run.out.owner_run(index + 1);
+        std::fs::create_dir_all(&files.directory).map_err(|error| {
             Stop::failed(
-                format!("cannot create {}", directory.display()),
+                format!("cannot create {}", files.directory.display()),
                 error.to_string(),
             )
         })?;
 
-        run_owner(
-            run,
-            baseline,
-            owner_run,
-            &directory,
-            &mut tally,
-            &mut progress,
-        )?;
+        run_owner(run, baseline, owner_run, &files, &mut tally, &mut progress)?;
     }
 
     let judged = progress.judged;
@@ -160,18 +154,20 @@ fn run_owner(
     run: &Run<'_>,
     baseline: &Baseline,
     owner_run: &OwnerRun,
-    directory: &Path,
+    files: &OwnerRunFiles,
     tally: &mut Tally,
     progress: &mut Progress,
 ) -> Result<(), Stop> {
-    let log = directory.join("cargo-mutants.log");
-    let mut running = Running::start(command(run, baseline, owner_run, directory), &log)?;
+    let mut running = Running::start(
+        command(run, baseline, owner_run, &files.directory),
+        &files.log,
+    )?;
 
     let mut waiting = owner_run.mutants.clone();
     loop {
         let status = running.poll(&run.signals)?;
 
-        for finished in cargo_mutants::finished(directory, &waiting) {
+        for finished in cargo_mutants::finished(&files.directory, &waiting) {
             waiting.retain(|name| *name != finished.name);
 
             let Some(settled) = tally.add(&owner_run.owner, finished) else {
@@ -217,7 +213,7 @@ fn run_owner(
                     owner_run.mutants.len(),
                     owner_run.owner
                 ),
-                process::read(&log).unwrap_or_default(),
+                process::read(&files.log).unwrap_or_default(),
             ));
         }
 

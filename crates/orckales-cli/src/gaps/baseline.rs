@@ -59,7 +59,7 @@ impl Baseline {
 }
 
 pub fn run(run: &Run<'_>) -> Result<Baseline, Stop> {
-    let log = run.out.join("baseline.log");
+    let log = run.out.baseline_log();
     build(run, &log)?;
 
     let started = Instant::now();
@@ -67,7 +67,7 @@ pub fn run(run: &Run<'_>) -> Result<Baseline, Stop> {
     let seconds = started.elapsed().as_secs();
 
     let (properties, units) = records(run, &output)?;
-    let records = run.out.join("baseline.jsonl");
+    let records = run.out.baseline_records();
     save(&records, &properties, &units)?;
 
     let mut baseline = Baseline {

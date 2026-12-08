@@ -2,6 +2,7 @@ mod baseline;
 mod campaign;
 mod cargo_mutants;
 mod classify;
+mod out;
 mod ownership;
 pub mod process;
 pub mod protocol;
@@ -10,24 +11,15 @@ mod source;
 mod subjects;
 mod workspace;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
+use self::out::OutDirectory;
 use self::process::Signals;
 use self::protocol::{EXIT_ERROR, EXIT_GAPS, EXIT_REFUSED, Stop, exit, say};
 use self::workspace::Workspace;
 
 const DEFAULT_SEED: u64 = u32::from_be_bytes(*b"orck") as u64;
-
-const OUTPUT_FILES: [&str; 6] = [
-    "results.json",
-    "summary.md",
-    "error.log",
-    "baseline.log",
-    "baseline.jsonl",
-    "copy-check.log",
-];
-const OUTPUT_DIRECTORIES: [&str; 2] = ["mutants", "copy-check"];
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -103,7 +95,7 @@ impl Args {
 pub struct Run<'a> {
     pub args: &'a Args,
     pub workspace: Workspace,
-    pub out: PathBuf,
+    pub out: OutDirectory,
     pub signals: Signals,
 }
 
@@ -116,7 +108,7 @@ pub fn run(args: Args) -> ExitCode {
         Err(Stop::Refused { cause, fix }) => refuse(&cause, &fix),
         Err(Stop::Failed { message, log }) => {
             say("error", &message);
-            match keep_error(out.as_deref(), &message, &log) {
+            match keep_error(out.as_ref(), &message, &log) {
                 Some(path) => say("done", format!("error, log {}", path.display())),
                 None => say("done", "error, log not written"),
             }
@@ -152,18 +144,18 @@ pub fn refuse_arguments(error: &clap::Error) -> ExitCode {
     )
 }
 
-fn keep_error(out: Option<&Path>, message: &str, log: &str) -> Option<PathBuf> {
-    let path = out?.join("error.log");
+fn keep_error(out: Option<&OutDirectory>, message: &str, log: &str) -> Option<PathBuf> {
+    let path = out?.error_log();
     std::fs::write(&path, format!("{message}\n\n{log}\n")).ok()?;
 
     Some(path)
 }
 
-fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
+fn check(args: &Args, kept_out: &mut Option<OutDirectory>) -> Result<usize, Stop> {
     let signals = Signals::listen()
         .map_err(|error| Stop::failed("cannot listen for signals", error.to_string()))?;
     let workspace = Workspace::locate(args, &signals)?;
-    let out = prepare_out(args, &workspace)?;
+    let out = OutDirectory::prepare(args, &workspace)?;
     *kept_out = Some(out.clone());
     let run = Run {
         args,
@@ -177,7 +169,7 @@ fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
             "package {}, seed {}, out {}",
             run.workspace.package,
             args.seed,
-            run.out.display()
+            run.out.path().display()
         ),
     );
     cargo_mutants::require_installed(&run)?;
@@ -236,35 +228,4 @@ fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
     judged.extend(subjects.excluded.into_iter().map(classify::excluded));
 
     report::finish(&run, &baseline, judged, &subjects.unowned)
-}
-
-fn prepare_out(args: &Args, workspace: &Workspace) -> Result<PathBuf, Stop> {
-    let out = match &args.out {
-        Some(out) => std::path::absolute(out).map_err(|error| {
-            Stop::refused(format!("--out is not a path: {error}"), "give a directory")
-        })?,
-        None => workspace.target.join("orckales").join(&workspace.package),
-    };
-    let cannot = |path: &Path, error: std::io::Error| {
-        Stop::refused(
-            format!("cannot prepare {}: {error}", path.display()),
-            "give a directory that this user can write with --out",
-        )
-    };
-
-    std::fs::create_dir_all(&out).map_err(|error| cannot(&out, error))?;
-    for file in OUTPUT_FILES {
-        let path = out.join(file);
-        if path.is_file() {
-            std::fs::remove_file(&path).map_err(|error| cannot(&path, error))?;
-        }
-    }
-    for directory in OUTPUT_DIRECTORIES {
-        let path = out.join(directory);
-        if path.is_dir() {
-            std::fs::remove_dir_all(&path).map_err(|error| cannot(&path, error))?;
-        }
-    }
-
-    Ok(out)
 }

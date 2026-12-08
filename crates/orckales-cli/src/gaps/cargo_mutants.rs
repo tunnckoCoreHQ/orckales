@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, ExitStatus};
 
 use serde::Deserialize;
@@ -229,11 +229,11 @@ pub fn copy_build_failure(run: &Run<'_>, mutant: &str) -> Result<Option<String>,
     command
         .arg("--check")
         .arg("--output")
-        .arg(run.out.join("copy-check"))
+        .arg(run.out.copy_check_directory())
         .arg("--re")
         .arg(only(mutant));
 
-    let check = process::run(command, &run.out.join("copy-check.log"), &run.signals)?;
+    let check = process::run(command, &run.out.copy_check_log(), &run.signals)?;
     let fails_with_no_mutant = check.status.code() == Some(THE_PACKAGE_FAILS_WITH_NO_MUTANT);
 
     Ok(fails_with_no_mutant.then_some(check.output))
@@ -253,14 +253,10 @@ fn on_the_package(run: &Run<'_>) -> Command {
 
     let one_job_at_a_time = run.args.jobs.unwrap_or(1) <= 1;
     if one_job_at_a_time {
-        command.env("CARGO_TARGET_DIR", shared_build_directory(run));
+        command.env("CARGO_TARGET_DIR", run.out.shared_build_directory());
     }
 
     command
-}
-
-fn shared_build_directory(run: &Run<'_>) -> PathBuf {
-    run.out.join("build")
 }
 
 fn change(name: &str) -> &str {

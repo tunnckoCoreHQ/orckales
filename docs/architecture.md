@@ -114,6 +114,13 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - **Used by**: `campaign.rs` and `report.rs`.
 - **Why it matters**: only `killed` and `unviable` are not gaps. The order of the tests in `gap` decides the class when more than one applies.
 
+### `OutDirectory`
+
+- **What**: the directory that a gap check writes to, with one method for each file and each directory in it.
+- **Where**: `crates/orckales-cli/src/gaps/out.rs`
+- **Used by**: `mod.rs`, `baseline.rs`, `campaign.rs`, `cargo_mutants.rs`, and `report.rs`.
+- **Why it matters**: `OutDirectory::prepare` removes the files of the run before it by the same names. A new run keeps the directory `build`.
+
 ## External Dependencies
 
 | Dependency | Purpose | Integration Point |
@@ -141,3 +148,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-09: The route `no history` of the units `registration` and `work bound`
 - 2026-12-09: `Outcome::Violation` holds the law of a unit record
 - 2026-12-09: The class `excluded` is about hidden code and not about a mutant
+- 2026-12-09: `OutDirectory` in the key abstractions

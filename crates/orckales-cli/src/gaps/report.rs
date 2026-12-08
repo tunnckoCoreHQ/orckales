@@ -58,9 +58,9 @@ pub fn finish(
         unowned,
     };
     let json = serde_json::to_string_pretty(&results).expect("the results are data");
-    write(&run.out.join("results.json"), &json)?;
+    write(&run.out.results(), &json)?;
 
-    let summary = run.out.join("summary.md");
+    let summary = run.out.summary();
     write(&summary, &markdown(&results, baseline))?;
 
     say_result(&results);
