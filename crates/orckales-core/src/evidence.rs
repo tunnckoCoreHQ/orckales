@@ -7,7 +7,7 @@ use std::io::Write;
 use serde::{Deserialize, Serialize};
 
 /// The version of this protocol. The gap check refuses another version.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 /// What every evidence line starts with.
 pub const MARKER: &str = "orckales-evidence: ";
 /// A property run writes evidence when this environment variable is set.
@@ -57,6 +57,8 @@ pub enum Route {
     RandomSeed,
     #[serde(rename = "calibration")]
     Calibration,
+    #[serde(rename = "no history")]
+    NoHistory,
 }
 
 impl Route {
@@ -67,6 +69,7 @@ impl Route {
             Route::Case => "case",
             Route::RandomSeed => "random seed",
             Route::Calibration => "calibration",
+            Route::NoHistory => "no history",
         }
     }
 
@@ -76,10 +79,14 @@ impl Route {
         self != Route::RandomSeed
     }
 
-    /// Whether a unit on this route also runs under a mutant. A unit on the
-    /// calibration route checks the oracle, on unchanged production only.
+    /// Whether a unit on this route judges a mutant. A unit on the
+    /// calibration route checks the oracle, on unchanged production only. A
+    /// unit that runs no history has nothing to judge with.
     pub fn judges_mutants(self) -> bool {
-        self != Route::Calibration
+        match self {
+            Route::FixedSeed | Route::FixedHistory | Route::Case | Route::RandomSeed => true,
+            Route::Calibration | Route::NoHistory => false,
+        }
     }
 }
 
@@ -112,7 +119,8 @@ impl Outcome {
 }
 
 /// One unit of a property: a campaign, a constructed or a fixed history, the
-/// enumerated list, a calibration, or the determinism check.
+/// enumerated list, a calibration, the determinism check, or a unit that runs
+/// no history.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UnitRecord {
     pub property: String,

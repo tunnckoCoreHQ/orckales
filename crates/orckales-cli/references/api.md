@@ -282,6 +282,7 @@ A property runs as units, in this order. Each unit prints one line: `orckales: <
 
 | Unit | Route | What runs |
 | --- | --- | --- |
+| `registration` | no history | No history. It shows only when the runtime refuses the property, and then no other unit runs. |
 | `fixed seed <n>` | fixed seed | One campaign of `runs` generated histories for each fixed seed. |
 | `constructed: <name>` | fixed history | The constructed history over each base. Every one must enter its states. |
 | `fixed: <name>` | fixed history | The fixed history. |
@@ -289,6 +290,7 @@ A property runs as units, in this order. Each unit prints one line: `orckales: <
 | `enumerated` | case | Every history of an enumerated source. |
 | `calibration: <name>` | calibration | The clean run, then the wrong answer. |
 | `determinism` | calibration | Sampled histories run twice. The traces and the work counts must be the same. |
+| `work bound` | no history | No history. It shows only when the property declares `work`, every other unit passed, and no history counted any work. |
 
 A failing history shrinks, and shrinking keeps the law that failed first. A counterexample of the random campaign is kept in `<oracle file>.proptest-regressions` next to the oracle file. Commit that file.
 

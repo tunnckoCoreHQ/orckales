@@ -298,6 +298,7 @@ fn a_property_without_its_record_does_not_run() {
 
         assert_eq!(units.len(), 1);
         assert_eq!(units[0].unit, "registration");
+        assert_eq!(units[0].route, Route::NoHistory);
         assert_eq!(units[0].outcome, Outcome::Framework);
         assert!(
             units[0].detail.as_deref().unwrap().contains(problem),
@@ -613,10 +614,30 @@ fn a_mutant_run_with_a_damaged_baseline_is_refused() {
         panic!("one unit refuses the run: {units:?}");
     };
     assert_eq!(refusal.unit, "registration");
+    assert_eq!(refusal.route, Route::NoHistory);
     assert_eq!(refusal.outcome, Outcome::Framework);
     let detail = refusal.detail.as_deref().unwrap();
     assert!(detail.contains("cannot read the baseline"), "{detail}");
     assert!(detail.contains("is not a record"), "{detail}");
+}
+
+#[test]
+fn a_route_says_whether_a_failure_repeats_and_whether_its_units_judge_a_mutant() {
+    let rules = [
+        (Route::FixedSeed, "fixed seed", true, true),
+        (Route::FixedHistory, "fixed history", true, true),
+        (Route::Case, "case", true, true),
+        (Route::RandomSeed, "random seed", false, true),
+        (Route::Calibration, "calibration", true, false),
+        (Route::NoHistory, "no history", true, false),
+    ];
+
+    for (route, name, replays, judges_mutants) in rules {
+        assert_eq!(route.name(), name);
+        assert_eq!(serde_json::to_value(route).unwrap(), name);
+        assert_eq!(route.replays(), replays, "{name}");
+        assert_eq!(route.judges_mutants(), judges_mutants, "{name}");
+    }
 }
 
 #[test]
@@ -692,6 +713,7 @@ fn a_work_bound_over_histories_that_count_no_work_is_refused() {
     let units = units(&property, &settings());
     let bound = unit(&units, "work bound");
 
+    assert_eq!(bound.route, Route::NoHistory);
     assert_eq!(bound.outcome, Outcome::Framework);
     assert!(
         bound
@@ -850,6 +872,19 @@ fn run_panics_with_the_law_record_and_the_replay() {
     ] {
         assert!(panic.contains(line), "no line \"{line}\" in:\n{panic}");
     }
+}
+
+#[test]
+fn run_names_the_route_of_a_unit_that_runs_no_history() {
+    let mut no_owner = doubling(|x| x * 2);
+    no_owner.property.owns = &[];
+
+    let panic = crate::caught(|| crate::run(no_owner, SITE)).unwrap_err();
+
+    assert!(
+        panic.contains("failing: registration (no history)"),
+        "{panic}"
+    );
 }
 
 #[test]

@@ -95,7 +95,7 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 
 ### Unit
 
-- **What**: one named part of a run of a property, with a route that says whether a failure in it replays.
+- **What**: one named part of a run of a property, with a route that says whether a failure in it replays. The units `registration` and `work bound` run no history, and their route is `no history`.
 - **Where**: `Unit` in `crates/orckales-core/src/run/units.rs`, `UnitRecord` and `Route` in `crates/orckales-core/src/evidence.rs`
 - **Used by**: the failure report and the gap check.
 - **Why it matters**: the gap check compares each unit of a mutant run with the unit of the same name in the baseline.
@@ -138,3 +138,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-08: The reference documents have their own command, by ADR-0007
 - 2026-12-08: `cargo_mutants.rs` and `ownership.rs` in the gap check, one run for each owner, and the baseline file under `evidence.rs`
 - 2026-12-09: The runtime is the folder `run/`: `judge.rs` for one history, `units.rs` for the units, `report.rs` for the records and the failure report
+- 2026-12-09: The route `no history` of the units `registration` and `work bound`

@@ -174,7 +174,7 @@ impl<O: Oracle> Ledger<'_, O> {
         let failure = Failure::new(Kind::Framework, problem);
         self.finish(Unit::new(
             "registration",
-            Route::Calibration,
+            Route::NoHistory,
             Stats::new(),
             Some(failure),
         ));
@@ -212,7 +212,7 @@ impl<O: Oracle> Ledger<'_, O> {
         );
         self.finish(Unit::new(
             "work bound",
-            Route::Calibration,
+            Route::NoHistory,
             Stats::new(),
             Some(failure),
         ));
