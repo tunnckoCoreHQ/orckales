@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Architecture
 
-> Last updated: 2026-12-08
+> Last updated: 2026-12-09
 
 Orckales has two halves that run in different processes. The library runs oracle properties inside `cargo test`. The binary runs the gap check around `cargo test` and cargo-mutants. This file covers how a property runs, how the gap check runs, and what the two halves send to each other.
 
@@ -19,7 +19,7 @@ A user writes an oracle file with `orckales-core` and declares each property wit
 | Component | Location | Responsibility |
 | --- | --- | --- |
 | Oracle API | `crates/orckales-core/src/{oracle,property,histories,calibration,sequence,trace,verdict}.rs` | The types a property is written with |
-| Runtime | `crates/orckales-core/src/run.rs` | Runs a property as units and renders failures |
+| Runtime | `crates/orckales-core/src/run/` | Judges each history, runs a property as units, and writes the records and the failure report |
 | Ambient counters | `crates/orckales-core/src/ambient.rs` | Work counts and state probes that production code reports |
 | Evidence | `crates/orckales-core/src/evidence.rs` | The records of a run, as JSON lines |
 | Gap check | `crates/orckales-cli/src/gaps/` | Baseline, mutant selection, the cargo-mutants run, classes, the report |
@@ -34,7 +34,7 @@ A user writes an oracle file with `orckales-core` and declares each property wit
 
 ```
 oracle_property!(name, property)
-  → run(property, site)                         crates/orckales-core/src/run.rs
+  → run(property, site)                         crates/orckales-core/src/run/mod.rs
     → registration: the record, the histories, and the calibrations are valid
     → fixed seed <n>        one proptest campaign for each fixed seed
     → constructed: <name>   the constructed history over each base, with reach
@@ -45,7 +45,7 @@ oracle_property!(name, property)
   ← panic with the law record and each failing unit
 ```
 
-For one history, the runtime opens the ambient window, calls `driver`, closes the window, then calls `model` and `check`. A driver panic cuts the trace. A law that rejects the cut trace is the failure. A cut trace that every law accepts is a driver crash.
+For one history, `Judge` in `run/judge.rs` opens the ambient window, calls `driver`, closes the window, then calls `model` and `check`. A driver panic cuts the trace. A law that rejects the cut trace is the failure. A cut trace that every law accepts is a driver crash.
 
 ### The gap check
 
@@ -76,7 +76,7 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 
 - **What**: the trait with `model`, `driver`, `check`, and `reached`.
 - **Where**: `crates/orckales-core/src/oracle.rs`
-- **Used by**: every oracle file, and `run.rs`.
+- **Used by**: every oracle file, and `run/judge.rs`.
 - **Why it matters**: the signatures keep the jobs apart. The driver gets an `Observer` and returns nothing, so it cannot judge. Only `check` returns a `Verdict`.
 
 ### `Calibrated`
@@ -86,10 +86,17 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - **Used by**: `run` and every oracle file.
 - **Why it matters**: a property without a calibration does not compile as an oracle property.
 
+### `Judge`
+
+- **What**: the judgment of one history: its trace, its work, the states it entered, and at most one failure.
+- **Where**: `crates/orckales-core/src/run/judge.rs`
+- **Used by**: every unit in `run/units.rs`, for the driver of the oracle, for a mutant driver, and for a corrupted trace.
+- **Why it matters**: one place decides which failure a history gets. A model crash after a driver crash is a driver crash. The verdict of a law comes before a driver crash, and a driver crash comes before a reach failure.
+
 ### Unit
 
 - **What**: one named part of a run of a property, with a route that says whether a failure in it replays.
-- **Where**: `Unit` in `crates/orckales-core/src/run.rs`, `UnitRecord` and `Route` in `crates/orckales-core/src/evidence.rs`
+- **Where**: `Unit` in `crates/orckales-core/src/run/units.rs`, `UnitRecord` and `Route` in `crates/orckales-core/src/evidence.rs`
 - **Used by**: the failure report and the gap check.
 - **Why it matters**: the gap check compares each unit of a mutant run with the unit of the same name in the baseline.
 
@@ -111,7 +118,7 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 
 | Dependency | Purpose | Integration Point |
 | --- | --- | --- |
-| proptest | Strategies, the runner, shrinking, regression files | `crates/orckales-core/src/run.rs`, `histories.rs` |
+| proptest | Strategies, the runner, shrinking, regression files | `crates/orckales-core/src/run/units.rs`, `histories.rs` |
 | proptest-state-machine | Legal call sequences and their shrinking | `crates/orckales-core/src/sequence.rs` |
 | cargo-mutants | The mutants, their builds, and their test runs | `crates/orckales-cli/src/gaps/cargo_mutants.rs` |
 | dylint | Loading and running the lint library | `crates/orckales-cli/src/lint.rs`, `crates/orckales-lints/` |
@@ -130,3 +137,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-08: Initial documentation
 - 2026-12-08: The reference documents have their own command, by ADR-0007
 - 2026-12-08: `cargo_mutants.rs` and `ownership.rs` in the gap check, one run for each owner, and the baseline file under `evidence.rs`
+- 2026-12-09: The runtime is the folder `run/`: `judge.rs` for one history, `units.rs` for the units, `report.rs` for the records and the failure report

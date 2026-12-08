@@ -1,158 +1,27 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::hash::{BuildHasher, Hasher};
 use std::panic::{self, AssertUnwindSafe};
-use std::path::PathBuf;
 
 use proptest::strategy::{BoxedStrategy, Strategy, ValueTree};
 use proptest::test_runner::{
     Config, FailurePersistence, FileFailurePersistence, RngSeed, TestCaseError, TestError,
     TestRunner,
 };
-use serde_json::Value;
 
-use crate::ambient;
 use crate::calibration::{Calibrated, Calibration, HistoryRef, Wrong};
-use crate::evidence::{
-    self, BASELINE_ENV, EVIDENCE_ENV, Outcome, PROTOCOL, PropertyRecord, Record, Route, UnitRecord,
-    WORK_BOUND,
-};
+use crate::evidence::{self, Record, Route, WORK_BOUND};
 use crate::histories::{Constructed, Fixed, Generated, Source};
 use crate::oracle::Oracle;
-use crate::trace::{Observer, Trace, panic_text};
-use crate::verdict::Verdict;
+use crate::trace::panic_text;
+
+use super::judge::{Judge, Judgment};
+use super::{Failure, Kind, Settings, Site};
 
 const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
 const HASH_PRIME: u64 = 0x0100_0000_01b3;
-const RECORD_TEXT_LIMIT: usize = 1200;
 const DETERMINISM_SAMPLES: u64 = 3;
-
-/// Where a property is declared. `oracle_property!` fills it in.
-pub struct Site {
-    pub package: &'static str,
-    pub module: &'static str,
-    pub test: &'static str,
-    pub file: &'static str,
-}
-
-impl Site {
-    /// The name libtest gives the test: the module path without the crate.
-    fn test_name(&self) -> String {
-        match self.module.split_once("::") {
-            Some((_, module)) => format!("{module}::{}", self.test),
-            None => self.test.to_string(),
-        }
-    }
-}
-
-/// Runs `property` and panics with every failure when a unit fails.
-pub fn run<O: Oracle>(property: Calibrated<O>, site: Site) {
-    let settings = Settings::from_env();
-    let units = execute(&property, &site, &settings, &mut |record| {
-        if settings.evidence {
-            evidence::write(&record);
-        }
-    });
-
-    for unit in &units {
-        println!(
-            "orckales: {} | {} | {} histories, work {}, reach {:?}",
-            property.id, unit.name, unit.stats.histories, unit.stats.work, unit.stats.reach
-        );
-    }
-    if units.iter().any(|unit| unit.failure.is_some()) {
-        panic!("{}", render(&property, &site, &units));
-    }
-}
-
-pub(crate) struct Settings {
-    pub(crate) seed: Option<u64>,
-    pub(crate) evidence: bool,
-    pub(crate) baseline: Option<PathBuf>,
-}
-
-impl Settings {
-    fn from_env() -> Self {
-        Self {
-            seed: std::env::var("PROPTEST_RNG_SEED")
-                .ok()
-                .and_then(|seed| seed.parse().ok()),
-            evidence: std::env::var_os(EVIDENCE_ENV).is_some(),
-            baseline: std::env::var_os(BASELINE_ENV).map(PathBuf::from),
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Kind {
-    Law(String),
-    Driver,
-    Model,
-    Reach,
-    Calibration,
-    Framework,
-}
-
-impl Kind {
-    fn outcome(&self) -> Outcome {
-        match self {
-            Kind::Law(_) => Outcome::Violation,
-            Kind::Driver => Outcome::Driver,
-            Kind::Model => Outcome::Model,
-            Kind::Reach => Outcome::Reach,
-            Kind::Calibration => Outcome::Calibration,
-            Kind::Framework => Outcome::Framework,
-        }
-    }
-
-    fn label(&self) -> String {
-        match self {
-            Kind::Law(law) => format!("law \"{law}\""),
-            other => other.outcome().name().to_string(),
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Failure {
-    pub(crate) kind: Kind,
-    pub(crate) checkpoint: Option<String>,
-    pub(crate) difference: String,
-    pub(crate) values: Option<Box<(Value, Value)>>,
-    pub(crate) history: Option<String>,
-}
-
-impl Failure {
-    fn new(kind: Kind, difference: impl Into<String>) -> Self {
-        Self {
-            kind,
-            checkpoint: None,
-            difference: difference.into(),
-            values: None,
-            history: None,
-        }
-    }
-
-    fn on(mut self, history: &impl Debug) -> Self {
-        self.history = Some(format!("{history:?}"));
-        self
-    }
-}
-
-struct Judgment {
-    trace: Trace,
-    work: u64,
-    entered: BTreeSet<String>,
-    failure: Option<Failure>,
-    crash: Option<String>,
-}
-
-impl Judgment {
-    fn first_not_entered<'a>(&self, enters: &'a [String]) -> Option<&'a String> {
-        enters.iter().find(|state| !self.entered.contains(*state))
-    }
-}
 
 pub(crate) struct Stats {
     pub(crate) histories: u64,
@@ -217,20 +86,17 @@ impl Unit {
     }
 }
 
-pub(crate) fn execute<O: Oracle>(
+pub(crate) fn run<O: Oracle>(
     property: &Calibrated<O>,
     site: &Site,
     settings: &Settings,
-    sink: &mut dyn FnMut(Record),
+    finished: &mut dyn FnMut(&Unit),
 ) -> Vec<Unit> {
-    sink(Record::Property(property_record(property, site)));
-
     let mut ledger = Ledger {
         property,
-        site,
         baseline: None,
         units: Vec::new(),
-        sink,
+        finished,
     };
     if let Some(problem) = property.problem() {
         ledger.refuse(problem);
@@ -248,6 +114,10 @@ pub(crate) fn execute<O: Oracle>(
     let plain_test_run = !mutant && !settings.evidence;
     let runner = Runner {
         property,
+        judge: Judge {
+            oracle: &property.oracle,
+            histories: &property.histories,
+        },
         site,
         mutant,
         keeps_regressions_file: plain_test_run,
@@ -285,10 +155,9 @@ pub(crate) fn execute<O: Oracle>(
 
 struct Ledger<'a, O: Oracle> {
     property: &'a Calibrated<O>,
-    site: &'a Site,
     baseline: Option<BTreeMap<String, u64>>,
     units: Vec<Unit>,
-    sink: &'a mut dyn FnMut(Record),
+    finished: &'a mut dyn FnMut(&Unit),
 }
 
 impl<O: Oracle> Ledger<'_, O> {
@@ -297,7 +166,7 @@ impl<O: Oracle> Ledger<'_, O> {
             unit.failure = self.work_bound(&unit);
         }
 
-        (self.sink)(Record::Unit(unit_record(self.property, self.site, &unit)));
+        (self.finished)(&unit);
         self.units.push(unit);
     }
 
@@ -352,6 +221,7 @@ impl<O: Oracle> Ledger<'_, O> {
 
 struct Runner<'a, O: Oracle> {
     property: &'a Calibrated<O>,
+    judge: Judge<'a, O>,
     site: &'a Site,
     mutant: bool,
     keeps_regressions_file: bool,
@@ -390,7 +260,7 @@ impl<O: Oracle> Runner<'_, O> {
                 return Ok(());
             }
 
-            let judgment = self.judge(&history);
+            let judgment = self.judge.judge(&history);
             let Some(failure) = judgment.failure else {
                 stats.borrow_mut().record(&judgment);
                 return Ok(());
@@ -521,7 +391,7 @@ impl<O: Oracle> Runner<'_, O> {
 
         let rejection = match &calibration.wrong {
             Wrong::Driver(driver) => {
-                let wrong = self.judge_with(&history, driver.as_ref());
+                let wrong = self.judge.judge_with(&history, driver.as_ref());
                 if let Some(crash) = wrong.crash {
                     return Err(Failure::new(
                         Kind::Calibration,
@@ -558,7 +428,7 @@ impl<O: Oracle> Runner<'_, O> {
                     .on(&history));
                 }
 
-                self.appraise(&history, &corrupted, None).0
+                self.judge.judge_trace(&history, &corrupted)
             }
         };
 
@@ -588,8 +458,8 @@ impl<O: Oracle> Runner<'_, O> {
     fn determinism(&self) -> Unit {
         Unit::of("determinism", Route::Calibration, |stats| {
             for history in self.determinism_subjects()? {
-                let first = self.judge(&history);
-                let second = self.judge(&history);
+                let first = self.judge.judge(&history);
+                let second = self.judge.judge(&history);
                 stats.record(&first);
 
                 if first.trace != second.trace {
@@ -686,115 +556,13 @@ impl<O: Oracle> Runner<'_, O> {
     }
 
     fn pass(&self, history: &O::History, stats: &mut Stats) -> Result<Judgment, Failure> {
-        let mut judgment = self.judge(history);
+        let mut judgment = self.judge.judge(history);
         stats.record(&judgment);
 
         match judgment.failure.take() {
             Some(failure) => Err(failure.on(history)),
             None => Ok(judgment),
         }
-    }
-
-    fn judge(&self, history: &O::History) -> Judgment {
-        self.judge_with(history, &|history, observer| {
-            self.property.oracle.driver(history, observer)
-        })
-    }
-
-    fn judge_with(
-        &self,
-        history: &O::History,
-        driver: &dyn Fn(&O::History, &mut Observer),
-    ) -> Judgment {
-        let mut observer = Observer::default();
-
-        ambient::open();
-        let crash = panic::catch_unwind(AssertUnwindSafe(|| driver(history, &mut observer)))
-            .err()
-            .map(panic_text);
-        let (work, probed) = ambient::close();
-
-        let trace = observer.into_trace();
-        let (failure, mut entered) = self.appraise(history, &trace, crash.clone());
-        entered.extend(probed.into_iter().filter(|state| self.declares(state)));
-
-        Judgment {
-            trace,
-            work,
-            entered,
-            failure,
-            crash,
-        }
-    }
-
-    fn appraise(
-        &self,
-        history: &O::History,
-        trace: &Trace,
-        crash: Option<String>,
-    ) -> (Option<Failure>, BTreeSet<String>) {
-        let oracle = &self.property.oracle;
-        let judged = panic::catch_unwind(AssertUnwindSafe(|| {
-            let expected = oracle.model(history, trace);
-            let verdict = oracle.check(history, trace, &expected);
-            let reached = oracle.reached(history, trace, &expected);
-
-            (verdict, reached)
-        }));
-        let driver_crash = |crash: String| {
-            Failure::new(
-                Kind::Driver,
-                format!("the driver or production panicked: {crash}"),
-            )
-        };
-
-        let (verdict, reached) = match (judged, crash.clone()) {
-            (Ok(judged), _) => judged,
-            (Err(_), Some(crash)) => return (Some(driver_crash(crash)), BTreeSet::new()),
-            (Err(panic), None) => {
-                let failure = Failure::new(
-                    Kind::Model,
-                    format!("the model or the check panicked: {}", panic_text(panic)),
-                );
-                return (Some(failure), BTreeSet::new());
-            }
-        };
-        let entered: BTreeSet<String> = reached.into_iter().collect();
-
-        if let Verdict::Violation(violation) = verdict {
-            let failure = Failure {
-                kind: Kind::Law(violation.law),
-                checkpoint: Some(violation.checkpoint),
-                difference: violation.difference,
-                values: violation.values.map(Box::new),
-                history: None,
-            };
-            return (Some(failure), entered);
-        }
-        if let Some(crash) = crash {
-            return (Some(driver_crash(crash)), entered);
-        }
-        if let Some(state) = entered.iter().find(|state| !self.declares(state)) {
-            let failure = Failure::new(
-                Kind::Reach,
-                format!(
-                    "the history reports the state \"{state}\", which is not declared or measured"
-                ),
-            );
-            return (Some(failure), entered);
-        }
-
-        (None, entered)
-    }
-
-    fn declares(&self, state: &str) -> bool {
-        let histories = &self.property.histories;
-
-        histories
-            .states
-            .iter()
-            .chain(&histories.measured)
-            .any(|declared| declared == state)
     }
 }
 
@@ -853,117 +621,4 @@ fn baseline_work<O: Oracle>(
         .collect();
 
     Ok(Some(work))
-}
-
-fn property_record<O: Oracle>(property: &Calibrated<O>, site: &Site) -> PropertyRecord {
-    PropertyRecord {
-        protocol: PROTOCOL,
-        id: property.id.to_string(),
-        package: site.package.to_string(),
-        test: site.test_name(),
-        file: site.file.to_string(),
-        statement: property.law.statement.to_string(),
-        authority: property.law.authority.to_string(),
-        limits: property.law.limits.to_string(),
-        owns: property
-            .owns
-            .iter()
-            .map(|entry| entry.to_string())
-            .collect(),
-        work: property.work,
-        states: property.histories.states.clone(),
-        measured: property.histories.measured.clone(),
-    }
-}
-
-fn unit_record<O: Oracle>(property: &Calibrated<O>, site: &Site, unit: &Unit) -> UnitRecord {
-    let failure = unit.failure.as_ref();
-
-    UnitRecord {
-        property: property.id.to_string(),
-        package: site.package.to_string(),
-        unit: unit.name.clone(),
-        route: unit.route,
-        outcome: failure.map_or(Outcome::Pass, |failure| failure.kind.outcome()),
-        law: failure.and_then(|failure| match &failure.kind {
-            Kind::Law(law) => Some(law.clone()),
-            _ => None,
-        }),
-        checkpoint: failure.and_then(|failure| failure.checkpoint.clone()),
-        detail: failure.map(|failure| shorten(&detail(failure))),
-        history: failure
-            .and_then(|failure| failure.history.as_deref())
-            .map(shorten),
-        replay: failure.map(|_| replay(site, unit)),
-        histories: unit.stats.histories,
-        work: unit.stats.work,
-        trace: format!("{:016x}", unit.stats.hash),
-        reach: unit.stats.reach.clone(),
-    }
-}
-
-fn detail(failure: &Failure) -> String {
-    match failure.values.as_deref() {
-        Some((actual, expected)) => {
-            format!("{}: observed {actual}, owed {expected}", failure.difference)
-        }
-        None => failure.difference.clone(),
-    }
-}
-
-fn shorten(text: &str) -> String {
-    if text.chars().count() <= RECORD_TEXT_LIMIT {
-        return text.to_string();
-    }
-
-    let kept: String = text.chars().take(RECORD_TEXT_LIMIT).collect();
-    format!("{kept}…")
-}
-
-fn replay(site: &Site, unit: &Unit) -> String {
-    let test = evidence::replay_command(site.package, &site.test_name());
-
-    match (unit.route, unit.seed) {
-        (Route::RandomSeed, Some(seed)) => format!("PROPTEST_RNG_SEED={seed} {test}"),
-        _ => test,
-    }
-}
-
-fn render<O: Oracle>(property: &Calibrated<O>, site: &Site, units: &[Unit]) -> String {
-    let failed: Vec<&Unit> = units.iter().filter(|unit| unit.failure.is_some()).collect();
-    let mut lines = vec![
-        format!(
-            "oracle property \"{}\" failed in {} of {} units",
-            property.id,
-            failed.len(),
-            units.len()
-        ),
-        format!("statement: {}", property.law.statement),
-        format!("authority: {}", property.law.authority),
-        format!("limits: {}", property.law.limits),
-    ];
-
-    for unit in failed {
-        let Some(failure) = &unit.failure else {
-            continue;
-        };
-
-        lines.push(String::new());
-        lines.push(format!("failing: {} ({})", unit.name, unit.route.name()));
-        lines.push(format!("failure: {}", failure.kind.label()));
-        if let Some(checkpoint) = &failure.checkpoint {
-            lines.push(format!("checkpoint: {checkpoint}"));
-        }
-        lines.push(format!("difference: {}", failure.difference));
-        if let Some((actual, expected)) = failure.values.as_deref() {
-            lines.push(format!("observed: {actual}"));
-            lines.push(format!("owed: {expected}"));
-        }
-        if let Some(history) = &failure.history {
-            lines.push(format!("counterexample: {history}"));
-        }
-        lines.push(format!("replay: {}", replay(site, unit)));
-    }
-
-    lines.join("\n")
 }

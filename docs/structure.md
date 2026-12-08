@@ -27,7 +27,11 @@ orckales/
 │   │       ├── verdict.rs          # `Verdict`, `Violation`, `differs`, `violation`
 │   │       ├── ambient.rs          # `work::tick`, `work::add`, `probe`, for production code
 │   │       ├── evidence.rs         # The evidence records and their line format
-│   │       ├── run.rs              # The runtime: units, shrinking, the failure report
+│   │       ├── run/                # The runtime, one file for each of its three jobs
+│   │       │   ├── mod.rs          # `run`, `Site`, the settings of a run, the kinds of failure
+│   │       │   ├── judge.rs        # One history: the driver, the model, the check, and the failure that comes first
+│   │       │   ├── units.rs        # The units, their order, shrinking, calibration, determinism, the work bound
+│   │       │   └── report.rs       # The evidence records of a run and the failure report
 │   │       └── tests.rs            # The tests of the runtime
 │   ├── orckales-cli/               # The binary `cargo-orckales`
 │   │   ├── src/
@@ -76,7 +80,8 @@ orckales/
 
 | File | Role |
 | --- | --- |
-| `crates/orckales-core/src/run.rs` | Runs a property: the units, their order, shrinking, calibration, determinism, the work bound |
+| `crates/orckales-core/src/run/units.rs` | Runs a property: the units, their order, shrinking, calibration, determinism, the work bound |
+| `crates/orckales-core/src/run/judge.rs` | Judges one history, and decides which failure it gets when more than one applies |
 | `crates/orckales-core/src/evidence.rs` | The contract between the library and the binary: `Record`, `PROTOCOL`, `MARKER`, the baseline file, the rules of a route and of an `owns` entry, the name of an outcome in a report, and the replay command |
 | `crates/orckales-cli/src/gaps/mod.rs` | The order of a gap check and its exit codes |
 | `crates/orckales-cli/src/gaps/classify.rs` | Which class a mutant gets, and the message of each gap |
@@ -95,6 +100,7 @@ orckales/
 - `orckales-cli` depends on `orckales-core` with the `evidence` feature only. It reads records, and it never runs an oracle.
 - `orckales-lints` depends on neither. It finds oracle files by their text.
 - `examples/demo` and the fixtures under `crates/orckales-cli/tests/fixtures` depend on `orckales-core` by path. The production code of the demo uses it with `default-features = false`.
+- In `orckales-core/src/run`, only `judge.rs` calls the model, the driver, and the check of an oracle. `units.rs` runs the units and writes no record. `report.rs` turns a finished unit into its record and into the failure report. `mod.rs` joins the three behind `run`.
 - In `orckales-cli/src/gaps`, only `protocol.rs` prints output lines, and only `process.rs` starts child processes. A child that ends at once goes through `process::output`, so an interrupt is the reason a run stops, and never the failure of the child that the interrupt ended.
 - Only `gaps/cargo_mutants.rs` knows the flags, the files, and the exit codes of cargo-mutants. `campaign.rs` decides which mutants each owner tests and when a mutant has every result.
 - Only `gaps/ownership.rs` decides which properties answer for a place in the source. `subjects.rs` asks it, and `source.rs` gives it the functions and their calls.
@@ -106,3 +112,4 @@ orckales/
 - 2026-12-08: Initial documentation
 - 2026-12-08: `docs.rs` and `document.rs` for the `docs` command, and one set of exit code names
 - 2026-12-09: `cargo_mutants.rs` and `ownership.rs` in the gap check, `source.rs` and the fixtures `scoped` and `calls` in the tree, `clippy.toml` of `orckales-cli`
+- 2026-12-09: The runtime is the folder `run/`, with one file for each of its three jobs

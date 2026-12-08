@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Orckales
 
-> Last updated: 2026-12-08
+> Last updated: 2026-12-09
 
 Orckales is an oracle testing toolkit for Rust. A test states a law, predicts the result with an independent model, runs real production through a driver, and lets only the check judge. A gap check then changes the production code with cargo-mutants and reports each change that no law rejects. This file covers the purpose, the stack, and the entry points.
 
@@ -39,7 +39,7 @@ Orckales is a Cargo workspace with one library, one binary, and one lint library
 | Entry Point | File | Purpose |
 | --- | --- | --- |
 | Library | `crates/orckales-core/src/lib.rs` | The public API and the `oracle_property!` macro |
-| Runtime | `crates/orckales-core/src/run.rs` | `run`, which executes one property as units |
+| Runtime | `crates/orckales-core/src/run/mod.rs` | `run`, which executes one property as units |
 | Binary | `crates/orckales-cli/src/main.rs` | `cargo orckales gaps`, `skill`, `docs`, and `lint` |
 | Lints | `crates/orckales-lints/src/lib.rs` | The four oracle lints |
 
@@ -47,3 +47,4 @@ Orckales is a Cargo workspace with one library, one binary, and one lint library
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: The binary has the `docs` command
+- 2026-12-09: The runtime is the folder `run/`
