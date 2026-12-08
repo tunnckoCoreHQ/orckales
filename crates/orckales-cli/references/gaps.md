@@ -9,7 +9,7 @@ A gap is owned production code that a mutant changed while no law rejected the c
 ```sh
 cargo orckales gaps
 cargo orckales gaps -p my-package
-cargo orckales gaps --source src/slug.rs --only slug-text
+cargo orckales gaps --source src/slug.rs --property slug-text
 cargo orckales gaps --deny-gaps
 ```
 
@@ -20,10 +20,13 @@ It needs `cargo-mutants` on the path: `cargo install --locked cargo-mutants`. It
 | `--manifest-path <PATH>` | The `Cargo.toml` of the package or of its workspace. | The current directory. |
 | `-p`, `--package <NAME>` | The package to check. | The package of the current directory, or the only package. |
 | `--source <FILE>` | A production file to check, relative to the package. Repeat it for more files. | Every file that a property owns. |
-| `--only <ID>` | A property to check with, by id. Repeat it for more properties. | Every property. |
+| `--property <ID>` | A property to check with, by id. Repeat it for more properties. | Every property. |
+| `-F`, `--features <FEATURES>` | The features of the package to build with, separated by commas. | The default features. |
+| `--all-features` | Build with every feature of the package. | Off. |
+| `--no-default-features` | Build without the default features of the package. | Off. |
 | `--seed <N>` | The seed of the random campaign, for the baseline and every mutant. | `1869767531` |
 | `--out <DIR>` | Where the report goes. | `target/orckales/<package>` |
-| `-j`, `--jobs <N>` | How many mutants cargo-mutants tests at a time. | The cargo-mutants default. |
+| `-j`, `--jobs <N>` | How many mutants cargo-mutants tests at a time. With more than 1, each job compiles the dependencies for itself. | 1 |
 | `--timeout <SECONDS>` | The seconds the tests of one mutant may run. | 5 times the baseline, and at least 20. |
 | `--deny-gaps` | Exit with 1 when the run completes with gaps. Use it in CI. | Off. |
 
@@ -32,7 +35,7 @@ It needs `cargo-mutants` on the path: `cargo install --locked cargo-mutants`. It
 1. It builds the tests of the package. A build failure refuses the run.
 2. It runs the baseline: every test target of the package with no mutant active, with `ORCKALES_EVIDENCE=1` and the seed. Each property writes its law record and one record for each unit.
 3. It lists the mutants of the package with cargo-mutants and keeps the mutants that a property owns.
-4. It runs cargo-mutants once over the kept mutants, with the same seed and with the baseline records. Only the tests of the owning properties run, and the check judges a mutant with the units of its own owners only.
+4. It runs cargo-mutants once for each set of owners, with the same seed and with the baseline records. A mutant runs the tests of its own owners and no other test, so a test of another oracle cannot decide how the mutant ends. Every run builds in the directory `build`, so the dependencies compile once.
 5. It classifies each mutant, writes `results.json` and `summary.md`, and prints the result.
 
 ## Ownership
@@ -58,13 +61,13 @@ Every line starts with `orckales: <kind>`. The lines of one failing unit are ind
 | `blocked` | Before the mutants run. | `<place> L<line> <id> <change>` for a mutant whose owners all fail in the baseline. |
 | `progress` | After each mutant. | `<done>/<total> <class> <id> <change>` |
 | `busy` | Every 30 seconds without a result. | `<done>/<total> mutants after <s>s` |
-| `summary` | After the last mutant. | `<n> mutants in owned code: <k> killed, <g> gaps, <u> unviable; <w> unowned` |
+| `summary` | After the last mutant. | `<n> mutants in owned code: <k> killed, <g> gaps, <u> unviable; <w> unowned`, then ` (provisional)` when an oracle file failed in the baseline |
 | `legend` | Once for each class of gap that is present. | `<class>: <what it is and what to do>` |
 | `function` | Before the gaps of one place. | `<file>#<function>` |
 | `gap` | Once for each gap. | `<class> L<line> <id> <change>` |
 | `refused`, `fix` | The run cannot start as asked. | The cause, then the one correction. |
 | `error` | A tool failed. | The message. The log is in `error.log`. |
-| `done` | Last, always. | `completed, <g> gaps, report <path>`, `refused`, `error, log <path>`, or `stopped (SIGINT)` |
+| `done` | Last, always. | `completed, <g> gaps, report <path>`, `refused`, `error, log <path>`, or `stopped (<signal>)` |
 
 The under-lines of a failing baseline unit are `failing: <property> | <unit>`, `law: <law>` or `failure: <kind>`, `difference:`, `counterexample:`, and `replay:`.
 
@@ -79,6 +82,7 @@ A `<place>` is `<file>#<function>`, with the file relative to the package. An `<
 | 2 | Refused. The `refused` and `fix` lines say why and what to change. |
 | 3 | Error. A tool failed, and `error.log` has its output. |
 | 130, 143 | Stopped by SIGINT or SIGTERM. The check stops cargo-mutants and its children first. |
+| 141 | Stopped because the reader of the output went away, as in `cargo orckales gaps \| head`. The check stops at its next line, and it stops cargo-mutants and its children first. |
 
 ## Classes
 
@@ -129,8 +133,8 @@ The output directory holds these files. A new run removes the files of the run b
 | `results.json` | The same result as data: `protocol`, `package`, `seed`, `provisional`, `counts`, `properties`, `mutants`, and `unowned`. Each mutant has `id`, `name`, `file`, `line`, `function`, `change`, `owners`, `class`, `rejections`, and `message`. |
 | `baseline.jsonl` | The evidence records of the baseline, one JSON object on each line. |
 | `baseline.log` | The output of the baseline tests. |
-| `cargo-mutants.log` | The output of cargo-mutants. |
-| `mutants.out/` | The directory of cargo-mutants, with one log for each mutant. |
+| `mutants/<n>/` | One directory for each set of owners: `cargo-mutants.log` with the output of cargo-mutants, and `mutants.out/` with one log for each mutant. |
+| `build/` | The build directory of the mutants. A new run keeps it, so the dependencies do not compile again. |
 | `copy-check.log`, `copy-check/` | The check of the unchanged copy, which runs only when no mutant built. |
 | `error.log` | The output of the tool that failed, after exit code 3. |
 
@@ -152,7 +156,8 @@ Run `cargo orckales skill mutant-gap-search` for the method that closes gaps.
 | `the tests of package <name> do not build` | Correct the build errors. They are in `baseline.log`. |
 | `package <name> has no oracle property` | Declare one with `oracle_property!`. |
 | `two properties have the id "<id>"` | Give each property its own id. |
-| `--only names "<id>", which is not a property` | Name one of the listed ids. |
+| `--property names "<id>", which is not a property` | Name one of the listed ids. |
+| `--source names <file>, which is not a file of package <name>` | Write the path relative to the package. |
 | `property "<id>" owns <file>, which is not a file of package <name>` | Write the path relative to the package. |
 | `the workspace has more than one package` | Name the package with `-p`. |
 | An evidence protocol mismatch | Use the same release of `orckales-core` and `cargo-orckales`. |

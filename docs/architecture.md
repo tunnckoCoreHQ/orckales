@@ -54,9 +54,9 @@ cargo orckales gaps                              crates/orckales-cli/src/gaps/mo
   → baseline::run          cargo test --tests, ORCKALES_EVIDENCE=1, PROPTEST_RNG_SEED=<seed>
       ← evidence lines on stderr → baseline.jsonl
   → subjects::collect      cargo mutants --list --json, matched with `owns`
-  → campaign::run          cargo mutants --re <each mutant> -- --exact <owner tests>
+  → campaign::run          one `cargo mutants` for each set of owners: --re <its mutants> -- --exact <its tests>
                            with ORCKALES_BASELINE=<baseline.jsonl>
-      ← mutants.out/outcomes.json and one log for each mutant, read as they appear
+      ← mutants/<n>/mutants.out/outcomes.json and one log for each mutant, read as they appear
   → classify               one class for each mutant
   → report::finish         results.json, summary.md, the summary and gap lines
 ```

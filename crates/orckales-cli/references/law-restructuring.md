@@ -16,7 +16,7 @@ Keep these apart: source statements, observed behavior, generated examples, hypo
 4. **Derive the old and the new prediction.** Do this for a witness of each distinction that the new organization could erase. Compare the allowed outcomes and the forbidden outcomes. Check whether the change forbids a valid implementation, or admits a wrong design that the old laws rejected.
 5. **Check preservation independently, when that is useful and authorized.** Give a fresh agent the original obligation, its sources, and one candidate. Hide the other candidates and the outcome that the author prefers. Ask what insight survives, what is overturned, and what the smallest repair is. Without that separation, describe the result as a trace audit, not as independent validation.
 
-In an oracle file, a new organization changes the law record of a property, the law names that its check reports, and the calibrations that name those laws. Keep a property id unless the split or the merge needs a new one, because `--only` and the report of the gap check name a property by its id.
+In an oracle file, a new organization changes the law record of a property, the law names that its check reports, and the calibrations that name those laws. Keep a property id unless the split or the merge needs a new one, because `--property` and the report of the gap check name a property by its id.
 
 **Return.** The proposed organization, the mapping of old obligations to new ones, the witnesses with the status of their evidence, the losses, and the open design decisions. Keeping the existing laws separate is a valid result.
 

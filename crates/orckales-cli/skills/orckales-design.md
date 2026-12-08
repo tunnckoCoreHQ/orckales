@@ -344,7 +344,7 @@ Run the gap check on the owned code as step 7 of `cargo orckales skill setup` sa
 - **`not-judged`** is an observation that changed while every check accepted it. Make a law reject it. If the mutant only moved production to another member of an allowed set, it is an allowed alternative. Report it with its id, the clause, and the history, apart from the kills. Do not strengthen the law or change production to kill it. The developer decides whether that blocks the work.
 - **`extra-work` is a fast path.** The change gives the same results for more work. Keep the shortcut, and declare the bound that the directive names, `work: Some(ratio)` on the property, which kills the mutant under the law `work bound`.
 - **A lost fast path is `not-observed` until production counts the work.** The bound compares counts, so production must count the work that the shortcut saves, with `orckales_core::work::tick()` on the slow path. That needs `orckales-core` in the production dependencies, so ask the developer first. A declared bound over histories that count no work fails the property.
-- **`random-only-kill`** means a law rejected the mutant only in the random campaign. The grammar can reach the case, and no history that replays does. Add a constructed history or a grammar dimension that reaches it, or keep the counterexample as a `.fixed(...)` history. The counterexample is in that mutant's log under `mutants.out/log/` in the report directory, in the `history` field of the `orckales-evidence:` line of the `random seed` unit.
+- **`random-only-kill`** means a law rejected the mutant only in the random campaign. The grammar can reach the case, and no history that replays does. Add a constructed history or a grammar dimension that reaches it, or keep the counterexample as a `.fixed(...)` history. The counterexample is in that mutant's log under `mutants/<n>/mutants.out/log/` in the report directory, in the `history` field of the `orckales-evidence:` line of the `random seed` unit.
 - **`crashed`** means production panicked, or the test process ended, where no law judged it. Record the panic with `caught`, and state the law that decides the outcome of that input.
 - **`framework-error`** means only a framework check failed, such as reach. It judges no behavior. A mutant in a `probe` argument that production does not branch on ends here, so give the probe the value that production branches on.
 - **`timeout`** means the owner tests did not end in time. Bound the driver's work by a count, and let a law reject the passed bound.
@@ -363,7 +363,7 @@ Run the gap check on the owned code as step 7 of `cargo orckales skill setup` sa
 
 Use the mutant gap search card, `cargo orckales skill mutant-gap-search`, for a survivor whose missing history is not obvious.
 
-While you iterate, narrow the run with `--source <file>` or `--only <property id>`. A narrowed run is partial, so finish with a full check.
+While you iterate, narrow the run with `--source <file>` or `--property <id>`. A narrowed run is partial, so finish with a full check.
 
 ## 9. Report the evidence
 

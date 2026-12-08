@@ -134,11 +134,16 @@ fn pick<'a>(metadata: &'a Metadata, args: &Args) -> Result<&'a Package, Stop> {
             });
     }
 
+    // The full path first: the parent of a bare `Cargo.toml` is empty.
     let start = match &args.manifest_path {
-        Some(manifest) => manifest.parent().map(Path::to_path_buf),
-        None => std::env::current_dir().ok(),
+        Some(manifest) => manifest
+            .canonicalize()
+            .ok()
+            .and_then(|manifest| manifest.parent().map(Path::to_path_buf)),
+        None => std::env::current_dir()
+            .ok()
+            .and_then(|directory| directory.canonicalize().ok()),
     };
-    let start = start.and_then(|start| start.canonicalize().ok());
     let holding = metadata
         .packages
         .iter()
@@ -156,5 +161,29 @@ fn pick<'a>(metadata: &'a Metadata, args: &Args) -> Result<&'a Package, Stop> {
             "the workspace has more than one package, and this directory is in none of them",
             format!("name the package with -p: {}", names()),
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::*;
+
+    #[derive(Parser)]
+    struct Given {
+        #[command(flatten)]
+        args: Args,
+    }
+
+    #[test]
+    fn a_manifest_path_with_no_directory_picks_the_package_of_this_directory() {
+        // The tests of a package run in its directory, and the workspace of
+        // this one has more than one package.
+        let given = Given::parse_from(["gaps", "--manifest-path", "Cargo.toml"]);
+
+        let workspace = Workspace::locate(&given.args).unwrap_or_else(|_| panic!("refused"));
+
+        assert_eq!(workspace.package, "orckales-cli");
     }
 }

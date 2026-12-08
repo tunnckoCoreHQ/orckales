@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use orckales_core::evidence::PropertyRecord;
 use serde::{Deserialize, Serialize};
 
-use super::Args;
+use super::Run;
 use super::baseline::Baseline;
 use super::protocol::{Stop, say};
 use super::workspace::Workspace;
@@ -80,21 +80,23 @@ struct Owned<'a> {
     path: Option<&'a str>,
 }
 
-pub fn collect(workspace: &Workspace, baseline: &Baseline, args: &Args) -> Result<Subjects, Stop> {
+pub fn collect(run: &Run<'_>, baseline: &Baseline) -> Result<Subjects, Stop> {
+    let workspace = &run.workspace;
     let owned = owned(&baseline.properties);
     require_files(workspace, &owned)?;
 
-    let selected: BTreeSet<&str> = match args.sources.as_slice() {
+    let selected: BTreeSet<&str> = match run.args.sources.as_slice() {
         [] => owned.iter().map(|entry| entry.file).collect(),
         sources => sources.iter().map(String::as_str).collect(),
     };
+    require_sources(workspace, &selected)?;
 
     let mut subjects = Subjects {
         judged: Vec::new(),
         blocked: Vec::new(),
         unowned: Vec::new(),
     };
-    for listed in list(workspace)? {
+    for listed in list(run)? {
         let Some(file) = workspace.in_package(&listed.file) else {
             continue;
         };
@@ -161,12 +163,34 @@ fn require_files(workspace: &Workspace, owned: &[Owned<'_>]) -> Result<(), Stop>
     }
 }
 
-fn list(workspace: &Workspace) -> Result<Vec<Listed>, Stop> {
-    let output = workspace
+/// A `--source` that names no file would end a run with no mutant and no
+/// gap, as if the file had none.
+fn require_sources(workspace: &Workspace, selected: &BTreeSet<&str>) -> Result<(), Stop> {
+    let package = workspace.root.join(&workspace.package_dir);
+
+    match selected.iter().find(|file| !package.join(file).is_file()) {
+        None => Ok(()),
+        Some(file) => Err(Stop::refused(
+            format!(
+                "--source names {file}, which is not a file of package {}",
+                workspace.package
+            ),
+            "write the path relative to the package, such as src/lib.rs",
+        )),
+    }
+}
+
+fn list(run: &Run<'_>) -> Result<Vec<Listed>, Stop> {
+    let output = run
+        .workspace
         .cargo()
-        .args(["mutants", "--list", "--json", "-p", &workspace.package])
+        .args(["mutants", "--list", "--json", "-p", &run.workspace.package])
+        .args(run.args.features())
         .output()
         .map_err(|error| Stop::failed("cannot start cargo-mutants", error.to_string()))?;
+    // An interrupt from the terminal also ends the listing, and then the
+    // interrupt is the reason, not the listing.
+    run.signals.check()?;
     if !output.status.success() {
         return Err(Stop::failed(
             "cargo-mutants cannot list the mutants",

@@ -1,19 +1,19 @@
-//! One run of cargo-mutants over the judged mutants, read as it goes.
+//! The runs of cargo-mutants over the judged mutants, read as they go.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::Path;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use orckales_core::evidence::{self, BASELINE_ENV, EVIDENCE_ENV};
 use serde::Deserialize;
 
-use super::Args;
+use super::Run;
 use super::baseline::Baseline;
 use super::classify::{Class, Ending, Judged, classify};
-use super::process::{self, Running, Signals};
+use super::process::{self, Running};
 use super::protocol::{Stop, say};
 use super::subjects::Mutant;
-use super::workspace::Workspace;
 
 const MINIMUM_TIMEOUT: u64 = 20;
 const TIMEOUT_FACTOR: u64 = 5;
@@ -47,63 +47,133 @@ struct ScenarioMutant {
     name: String,
 }
 
+/// The mutants that one set of properties answers for. One run of
+/// cargo-mutants gives every mutant the same tests, so each set of owners
+/// has a run of its own: a test of another oracle must not decide how a
+/// mutant ends.
+struct Group {
+    owners: Vec<String>,
+    mutants: Vec<Mutant>,
+}
+
+/// One mutant that cargo-mutants has a result for.
+struct Finished {
+    name: String,
+    ending: Ending,
+    log: String,
+}
+
+struct Progress {
+    judged: usize,
+    total: usize,
+    started: Instant,
+    last_line: Instant,
+}
+
 /// Runs every mutant of `mutants` against the tests of its owners, with the
 /// seed of the baseline, and says how each one ends.
-pub fn run(
-    workspace: &Workspace,
-    baseline: &Baseline,
-    mutants: Vec<Mutant>,
-    args: &Args,
-    out: &Path,
-    signals: &Signals,
-) -> Result<Vec<Judged>, Stop> {
+pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Mutant>) -> Result<Vec<Judged>, Stop> {
     if mutants.is_empty() {
         return Ok(Vec::new());
     }
 
-    let log = out.join("cargo-mutants.log");
-    let results = out.join("mutants.out");
-    let mut running = Running::start(command(workspace, baseline, &mutants, args, out), &log)?;
-
-    let total = mutants.len();
-    let mut waiting = mutants;
+    let mut progress = Progress {
+        judged: 0,
+        total: mutants.len(),
+        started: Instant::now(),
+        last_line: Instant::now(),
+    };
     let mut judged = Vec::new();
-    let started = Instant::now();
-    let mut last_progress = Instant::now();
-    loop {
-        let status = running.poll(signals)?;
+    for (index, group) in groups(mutants).into_iter().enumerate() {
+        let directory = run.out.join("mutants").join((index + 1).to_string());
+        std::fs::create_dir_all(&directory).map_err(|error| {
+            Stop::failed(
+                format!("cannot create {}", directory.display()),
+                error.to_string(),
+            )
+        })?;
 
-        for entry in finished(&results, &waiting) {
+        judged.extend(run_group(run, baseline, group, &directory, &mut progress)?);
+    }
+
+    if judged.iter().all(|one| one.class == Class::Unviable) {
+        require_copy_builds(run, &judged[0].mutant)?;
+    }
+
+    Ok(judged)
+}
+
+fn groups(mutants: Vec<Mutant>) -> Vec<Group> {
+    let mut by_owners: BTreeMap<Vec<String>, Vec<Mutant>> = BTreeMap::new();
+    for mutant in mutants {
+        by_owners
+            .entry(mutant.owners.clone())
+            .or_default()
+            .push(mutant);
+    }
+
+    by_owners
+        .into_iter()
+        .map(|(owners, mutants)| Group { owners, mutants })
+        .collect()
+}
+
+fn run_group(
+    run: &Run<'_>,
+    baseline: &Baseline,
+    group: Group,
+    directory: &Path,
+    progress: &mut Progress,
+) -> Result<Vec<Judged>, Stop> {
+    let log = directory.join("cargo-mutants.log");
+    let results = directory.join("mutants.out");
+    let mut running = Running::start(command(run, baseline, &group, directory), &log)?;
+
+    let in_group = group.mutants.len();
+    let mut waiting = group.mutants;
+    let mut judged = Vec::new();
+    loop {
+        let status = running.poll(&run.signals)?;
+
+        for finished in finished(&results, &waiting) {
             let position = waiting
                 .iter()
-                .position(|mutant| mutant.name == entry.0)
+                .position(|mutant| mutant.name == finished.name)
                 .expect("it waits");
             let mutant = waiting.remove(position);
-            let one = classify(mutant, entry.1, &evidence::read(&entry.2), baseline);
+            let one = classify(
+                mutant,
+                finished.ending,
+                &evidence::read(&finished.log),
+                baseline,
+            );
 
+            progress.judged += 1;
+            progress.last_line = Instant::now();
             say(
                 "progress",
                 format!(
-                    "{}/{total} {} {} {}",
-                    total - waiting.len(),
+                    "{}/{} {} {} {}",
+                    progress.judged,
+                    progress.total,
                     one.class.name(),
                     one.mutant.id,
                     one.mutant.change
                 ),
             );
             judged.push(one);
-            last_progress = Instant::now();
         }
-        if last_progress.elapsed() >= BUSY_EVERY {
+        if progress.last_line.elapsed() >= BUSY_EVERY {
+            progress.last_line = Instant::now();
             say(
                 "busy",
                 format!(
-                    "{}/{total} mutants after {}s",
-                    total - waiting.len(),
-                    started.elapsed().as_secs()
+                    "{}/{} mutants after {}s",
+                    progress.judged,
+                    progress.total,
+                    progress.started.elapsed().as_secs()
                 ),
             );
-            last_progress = Instant::now();
         }
 
         let Some(status) = status else {
@@ -114,18 +184,13 @@ pub fn run(
                 .code()
                 .is_some_and(|code| RESULT_CODES.contains(&code))
         {
-            let output = std::fs::read_to_string(&log).unwrap_or_default();
             return Err(Stop::failed(
                 format!(
-                    "cargo-mutants ended with {status} and {} of {total} mutants without a result",
+                    "cargo-mutants ended with {status} and {} of {in_group} mutants without a result",
                     waiting.len()
                 ),
-                output,
+                process::read(&log).unwrap_or_default(),
             ));
-        }
-
-        if judged.iter().all(|one| one.class == Class::Unviable) {
-            require_copy_builds(workspace, &judged[0].mutant, out, signals)?;
         }
 
         return Ok(judged);
@@ -135,27 +200,16 @@ pub fn run(
 /// cargo-mutants builds each mutant in a copy of the package. When no
 /// mutant builds, the copy itself may not build, and then nothing was
 /// tested: a check of the copy with no mutant active tells the two apart.
-fn require_copy_builds(
-    workspace: &Workspace,
-    mutant: &Mutant,
-    out: &Path,
-    signals: &Signals,
-) -> Result<(), Stop> {
-    let mut command = workspace.cargo();
+fn require_copy_builds(run: &Run<'_>, mutant: &Mutant) -> Result<(), Stop> {
+    let mut command = cargo_mutants(run);
     command
-        .args([
-            "mutants",
-            "-p",
-            &workspace.package,
-            "--check",
-            "--colors=never",
-        ])
+        .arg("--check")
         .arg("--output")
-        .arg(out.join("copy-check"))
+        .arg(run.out.join("copy-check"))
         .arg("--re")
         .arg(format!("^{}$", escape(&mutant.name)));
 
-    let (status, output) = process::run(command, &out.join("copy-check.log"), signals)?;
+    let (status, output) = process::run(command, &run.out.join("copy-check.log"), &run.signals)?;
     if status.code() != Some(BASELINE_FAILED) {
         return Ok(());
     }
@@ -166,43 +220,40 @@ fn require_copy_builds(
     ))
 }
 
-fn command(
-    workspace: &Workspace,
-    baseline: &Baseline,
-    mutants: &[Mutant],
-    args: &Args,
-    out: &Path,
-) -> std::process::Command {
-    let timeout = args
+/// `cargo mutants` on the package, with the build of the run.
+fn cargo_mutants(run: &Run<'_>) -> Command {
+    let mut command = run.workspace.cargo();
+    command
+        .args(["mutants", "-p", &run.workspace.package, "--colors=never"])
+        .args(run.args.features());
+
+    // One build directory for every run of cargo-mutants, so that the
+    // dependencies compile once. With more than one job each job keeps a
+    // directory of its own, as cargo-mutants does by default: two jobs in
+    // one directory would overwrite the binaries of each other.
+    if run.args.jobs.unwrap_or(1) <= 1 {
+        command.env("CARGO_TARGET_DIR", run.build());
+    }
+
+    command
+}
+
+fn command(run: &Run<'_>, baseline: &Baseline, group: &Group, directory: &Path) -> Command {
+    let timeout = run
+        .args
         .timeout
         .unwrap_or((baseline.seconds * TIMEOUT_FACTOR).max(MINIMUM_TIMEOUT));
-    let tests: BTreeSet<&str> = baseline
-        .properties
-        .iter()
-        .filter(|property| {
-            mutants
-                .iter()
-                .any(|mutant| mutant.owners.contains(&property.id))
-        })
-        .map(|property| property.test.as_str())
-        .collect();
 
-    let mut command = workspace.cargo();
+    let mut command = cargo_mutants(run);
     command
-        .args([
-            "mutants",
-            "-p",
-            &workspace.package,
-            "--baseline=skip",
-            "--colors=never",
-        ])
+        .arg("--baseline=skip")
         .arg(format!("--timeout={timeout}"))
         .arg("--output")
-        .arg(out);
-    if let Some(jobs) = args.jobs {
+        .arg(directory);
+    if let Some(jobs) = run.args.jobs {
         command.arg(format!("--jobs={jobs}"));
     }
-    for mutant in mutants {
+    for mutant in &group.mutants {
         command
             .arg("--re")
             .arg(format!("^{}$", escape(&mutant.name)));
@@ -212,18 +263,17 @@ fn command(
     // the tests of the owners run, and every one of them runs to its end.
     command
         .args(["--", "--tests", "--no-fail-fast", "--", "--exact"])
-        .args(tests);
+        .args(baseline.tests(&group.owners));
     command
         .env(EVIDENCE_ENV, "1")
         .env(BASELINE_ENV, &baseline.records)
-        .env("PROPTEST_RNG_SEED", args.seed.to_string());
+        .env("PROPTEST_RNG_SEED", run.args.seed.to_string());
 
     command
 }
 
-/// The mutants of `waiting` that cargo-mutants has a result for: their name,
-/// how the run ended, and the log of the run.
-fn finished(results: &Path, waiting: &[Mutant]) -> Vec<(String, Ending, String)> {
+/// The mutants of `waiting` that cargo-mutants has a result for.
+fn finished(results: &Path, waiting: &[Mutant]) -> Vec<Finished> {
     let Ok(text) = std::fs::read_to_string(results.join("outcomes.json")) else {
         return Vec::new();
     };
@@ -251,7 +301,11 @@ fn finished(results: &Path, waiting: &[Mutant]) -> Vec<(String, Ending, String)>
             };
             let log = std::fs::read_to_string(results.join(&entry.log_path)).ok()?;
 
-            Some((scenario.name, ending, log))
+            Some(Finished {
+                name: scenario.name,
+                ending,
+                log,
+            })
         })
         .collect()
 }

@@ -213,14 +213,14 @@ fn a_package_that_does_not_exist_is_refused() {
 fn a_property_that_does_not_exist_is_refused() {
     let out = tempfile::tempdir().unwrap();
 
-    let output = gaps(&["--only", "nothing"], out.path());
+    let output = gaps(&["--property", "nothing"], out.path());
     let lines = lines(&output);
 
     assert_eq!(output.status.code(), Some(2));
     assert_lines(
         &lines,
         &[
-            "orckales: refused --only names \"nothing\", which is not a property of package orckales-weak",
+            "orckales: refused --property names \"nothing\", which is not a property of package orckales-weak",
             "orckales: fix name one of: label-text, parcel-fee, prices-in-order, reference-width",
         ],
     );
@@ -271,4 +271,91 @@ fn a_package_that_does_not_build_in_the_copy_of_cargo_mutants_is_an_error() {
 
     let log = std::fs::read_to_string(out.path().join("error.log")).unwrap();
     assert!(log.contains("greeting.txt"), "{log}");
+}
+
+#[test]
+fn a_source_that_is_not_a_file_of_the_package_is_refused() {
+    let out = tempfile::tempdir().unwrap();
+
+    let output = gaps(&["--source", "src/nothing.rs", "--deny-gaps"], out.path());
+    let lines = lines(&output);
+
+    assert_eq!(output.status.code(), Some(2), "{}", lines.join("\n"));
+    assert_lines(
+        &lines,
+        &[
+            "orckales: refused --source names src/nothing.rs, which is not a file of package orckales-weak",
+            "orckales: fix write the path relative to the package, such as src/lib.rs",
+        ],
+    );
+    assert_eq!(lines.last().unwrap(), "orckales: done refused");
+}
+
+#[test]
+fn only_the_tests_of_its_owners_judge_a_mutant() {
+    let out = tempfile::tempdir().unwrap();
+
+    let output = gaps_of("scoped", &["--timeout", "8", "--deny-gaps"], out.path());
+    let lines = lines(&output);
+    let results: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.path().join("results.json")).unwrap())
+            .unwrap();
+
+    // With `is_zero` always false, `steps` never ends. The oracle of `steps`
+    // does not own `is_zero`, so its test does not run for this mutant, and
+    // the law of the owner rejects the mutant.
+    let endless = mutant(&results, "replace is_zero -> bool with false");
+    assert_eq!(endless["class"], "killed", "{}", lines.join("\n"));
+    assert_eq!(endless["owners"], serde_json::json!(["zero-is-zero"]));
+    assert_eq!(endless["rejections"][0]["property"], "zero-is-zero");
+    assert!(!has(&lines, "orckales: gap timeout"));
+}
+
+/// The gap check with its output in a pipe, and the lines it wrote before
+/// the reader closed the pipe.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_reader_that_goes_away_stops_the_run_and_its_child_processes() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let out = tempfile::tempdir().unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cargo-orckales"))
+        .args(["orckales", "gaps", "--manifest-path"])
+        .arg(fixture("weak"))
+        .arg("--out")
+        .arg(out.path())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the binary runs");
+
+    // Read one line, as `head -1` does, then close the pipe.
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    let mut first = String::new();
+    reader.read_line(&mut first).unwrap();
+    drop(reader);
+    assert!(first.starts_with("orckales: config "), "{first}");
+
+    // 128 + SIGPIPE, and not the 101 of a panic.
+    let status = child.wait().unwrap();
+    assert_eq!(status.code(), Some(141));
+
+    // The children of the run name its output directory in their arguments.
+    let marker = out.path().to_string_lossy().to_string();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let left: Vec<String> = std::fs::read_dir("/proc")
+            .unwrap()
+            .filter_map(|entry| std::fs::read(entry.ok()?.path().join("cmdline")).ok())
+            .map(|arguments| String::from_utf8_lossy(&arguments).replace('\0', " "))
+            .filter(|arguments| arguments.contains(&marker))
+            .collect();
+        if left.is_empty() {
+            break;
+        }
+
+        assert!(Instant::now() < deadline, "still running: {left:?}");
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }

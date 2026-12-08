@@ -22,16 +22,17 @@ use self::workspace::Workspace;
 const DEFAULT_SEED: u64 = 0x6f72_636b;
 
 /// What a run leaves in its output directory. A new run removes them first.
-const OUTPUT_FILES: [&str; 7] = [
+/// The directory `build` stays: it holds the compiled dependencies, which
+/// the next run uses again.
+const OUTPUT_FILES: [&str; 6] = [
     "results.json",
     "summary.md",
     "error.log",
     "baseline.log",
     "baseline.jsonl",
-    "cargo-mutants.log",
     "copy-check.log",
 ];
-const OUTPUT_DIRECTORIES: [&str; 3] = ["mutants.out", "mutants.out.old", "copy-check"];
+const OUTPUT_DIRECTORIES: [&str; 2] = ["mutants", "copy-check"];
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -49,8 +50,20 @@ pub struct Args {
     pub sources: Vec<String>,
 
     /// A property to check with, by id. Default: every property
-    #[arg(long, value_name = "ID")]
-    pub only: Vec<String>,
+    #[arg(long = "property", value_name = "ID")]
+    pub properties: Vec<String>,
+
+    /// The features of the package to build with, separated by commas
+    #[arg(short = 'F', long, value_name = "FEATURES")]
+    pub features: Vec<String>,
+
+    /// Build with every feature of the package
+    #[arg(long)]
+    pub all_features: bool,
+
+    /// Build without the default features of the package
+    #[arg(long)]
+    pub no_default_features: bool,
 
     /// The seed of the random campaign, for the baseline and every mutant
     #[arg(long, value_name = "N", default_value_t = DEFAULT_SEED)]
@@ -74,6 +87,40 @@ pub struct Args {
     pub deny_gaps: bool,
 }
 
+impl Args {
+    /// The feature flags, as `cargo test` and `cargo mutants` both take them.
+    pub fn features(&self) -> Vec<String> {
+        let mut flags: Vec<String> = self
+            .features
+            .iter()
+            .map(|features| format!("--features={features}"))
+            .collect();
+        if self.all_features {
+            flags.push("--all-features".to_string());
+        }
+        if self.no_default_features {
+            flags.push("--no-default-features".to_string());
+        }
+
+        flags
+    }
+}
+
+/// What every step of one run works with.
+pub struct Run<'a> {
+    pub args: &'a Args,
+    pub workspace: Workspace,
+    pub out: PathBuf,
+    pub signals: Signals,
+}
+
+impl Run<'_> {
+    /// The build directory that every run of cargo-mutants shares.
+    pub fn build(&self) -> PathBuf {
+        self.out.join("build")
+    }
+}
+
 pub fn run(args: Args) -> ExitCode {
     let mut out = None;
 
@@ -83,25 +130,17 @@ pub fn run(args: Args) -> ExitCode {
         Err(Stop::Refused { cause, fix }) => refuse(&cause, &fix),
         Err(Stop::Failed { message, log }) => {
             say("error", &message);
-            let kept = out
-                .map(|out| out.join("error.log"))
-                .filter(|path| std::fs::write(path, format!("{message}\n\n{log}\n")).is_ok());
-            match kept {
+            match keep_error(out.as_deref(), &message, &log) {
                 Some(path) => say("done", format!("error, log {}", path.display())),
                 None => say("done", "error, log not written"),
             }
 
             exit(EXIT_ERROR)
         }
-        Err(Stop::Signalled(signal)) => {
-            let name = if signal == signal_hook::consts::SIGINT {
-                "SIGINT"
-            } else {
-                "SIGTERM"
-            };
-            say("done", format!("stopped ({name})"));
+        Err(Stop::Interrupted(interrupt)) => {
+            say("done", format!("stopped ({})", interrupt.name()));
 
-            exit(128 + signal as u8)
+            exit(interrupt.exit_code())
         }
     }
 }
@@ -115,25 +154,42 @@ pub fn refuse(cause: &str, fix: &str) -> ExitCode {
     exit(EXIT_REFUSED)
 }
 
+/// Writes `error.log` and returns its path, when the run has an output
+/// directory and the file can be written.
+fn keep_error(out: Option<&Path>, message: &str, log: &str) -> Option<PathBuf> {
+    let path = out?.join("error.log");
+    std::fs::write(&path, format!("{message}\n\n{log}\n")).ok()?;
+
+    Some(path)
+}
+
 fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
     let signals = Signals::listen()
         .map_err(|error| Stop::failed("cannot listen for signals", error.to_string()))?;
     let workspace = Workspace::locate(args)?;
     let out = prepare_out(args, &workspace)?;
     *kept_out = Some(out.clone());
+    let run = Run {
+        args,
+        workspace,
+        out,
+        signals,
+    };
     say(
         "config",
         format!(
             "package {}, seed {}, out {}",
-            workspace.package,
+            run.workspace.package,
             args.seed,
-            out.display()
+            run.out.display()
         ),
     );
-    require_cargo_mutants(&workspace)?;
+    require_cargo_mutants(&run.workspace)?;
 
-    let baseline = baseline::run(&workspace, args, &out, &signals)?;
-    let subjects = subjects::collect(&workspace, &baseline, args)?;
+    let baseline = baseline::run(&run)?;
+    run.signals.check()?;
+
+    let subjects = subjects::collect(&run, &baseline)?;
     for mutant in &subjects.unowned {
         say(
             "note",
@@ -157,11 +213,12 @@ fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
             ),
         );
     }
+    run.signals.check()?;
 
-    let mut judged = campaign::run(&workspace, &baseline, subjects.judged, args, &out, &signals)?;
+    let mut judged = campaign::run(&run, &baseline, subjects.judged)?;
     judged.extend(subjects.blocked.into_iter().map(classify::blocked));
 
-    report::finish(&workspace, &baseline, args, judged, &subjects.unowned, &out)
+    report::finish(&run, &baseline, judged, &subjects.unowned)
 }
 
 /// The output directory, without the files of an earlier run.

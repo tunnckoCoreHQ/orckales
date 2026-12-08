@@ -8,8 +8,8 @@ use orckales_core::evidence::{
     self, BASELINE_ENV, EVIDENCE_ENV, Outcome, PROTOCOL, PropertyRecord, Record, Route, UnitRecord,
 };
 
-use super::Args;
-use super::process::{self, Signals};
+use super::Run;
+use super::process;
 use super::protocol::{Stop, say, under};
 use super::workspace::Workspace;
 
@@ -40,6 +40,15 @@ impl Baseline {
         })
     }
 
+    /// The tests that hold the properties `owners`.
+    pub fn tests<'a>(&'a self, owners: &[String]) -> BTreeSet<&'a str> {
+        self.properties
+            .iter()
+            .filter(|property| owners.contains(&property.id))
+            .map(|property| property.test.as_str())
+            .collect()
+    }
+
     fn units_of<'a>(&'a self, property: &'a str) -> impl Iterator<Item = &'a UnitRecord> {
         self.units
             .iter()
@@ -54,21 +63,16 @@ impl Baseline {
     }
 }
 
-pub fn run(
-    workspace: &Workspace,
-    args: &Args,
-    out: &Path,
-    signals: &Signals,
-) -> Result<Baseline, Stop> {
-    let log = out.join("baseline.log");
-    build(workspace, &log, signals)?;
+pub fn run(run: &Run<'_>) -> Result<Baseline, Stop> {
+    let log = run.out.join("baseline.log");
+    build(run, &log)?;
 
     let started = Instant::now();
-    let output = test(workspace, args, &log, signals)?;
+    let output = test(run, &log)?;
     let seconds = started.elapsed().as_secs();
 
-    let (properties, units) = records(workspace, args, &output)?;
-    let records = out.join("baseline.jsonl");
+    let (properties, units) = records(run, &output)?;
+    let records = run.out.join("baseline.jsonl");
     save(&records, &properties, &units)?;
 
     let mut baseline = Baseline {
@@ -79,17 +83,19 @@ pub fn run(
         failed_files: 0,
         records,
     };
-    report(workspace, &mut baseline);
+    report(&run.workspace, &mut baseline);
 
     Ok(baseline)
 }
 
-fn build(workspace: &Workspace, log: &Path, signals: &Signals) -> Result<(), Stop> {
-    let package = &workspace.package;
-    let mut command = workspace.cargo();
-    command.args(["test", "-p", package, "--tests", "--no-run"]);
+fn build(run: &Run<'_>, log: &Path) -> Result<(), Stop> {
+    let package = &run.workspace.package;
+    let mut command = run.workspace.cargo();
+    command
+        .args(["test", "-p", package, "--tests", "--no-run"])
+        .args(run.args.features());
 
-    let (status, _) = process::run(command, log, signals)?;
+    let (status, _) = process::run(command, log, &run.signals)?;
     if status.success() {
         return Ok(());
     }
@@ -103,33 +109,26 @@ fn build(workspace: &Workspace, log: &Path, signals: &Signals) -> Result<(), Sto
     ))
 }
 
-fn test(workspace: &Workspace, args: &Args, log: &Path, signals: &Signals) -> Result<String, Stop> {
-    let mut command = workspace.cargo();
+fn test(run: &Run<'_>, log: &Path) -> Result<String, Stop> {
+    let mut command = run.workspace.cargo();
     command
-        .args([
-            "test",
-            "-p",
-            &workspace.package,
-            "--tests",
-            "--no-fail-fast",
-        ])
+        .args(["test", "-p", &run.workspace.package, "--tests"])
+        .args(run.args.features())
+        .arg("--no-fail-fast")
         .env(EVIDENCE_ENV, "1")
-        .env("PROPTEST_RNG_SEED", args.seed.to_string())
+        .env("PROPTEST_RNG_SEED", run.args.seed.to_string())
         .env_remove(BASELINE_ENV);
 
     // A failing test is a baseline result, not a broken run.
-    let (_, output) = process::run(command, log, signals)?;
+    let (_, output) = process::run(command, log, &run.signals)?;
 
     Ok(output)
 }
 
 /// The properties to use and their units.
-fn records(
-    workspace: &Workspace,
-    args: &Args,
-    output: &str,
-) -> Result<(Vec<PropertyRecord>, Vec<UnitRecord>), Stop> {
-    let package = &workspace.package;
+fn records(run: &Run<'_>, output: &str) -> Result<(Vec<PropertyRecord>, Vec<UnitRecord>), Stop> {
+    let package = &run.workspace.package;
+    let chosen = &run.args.properties;
     let mut properties = Vec::new();
     let mut units = Vec::new();
     for record in evidence::read(output) {
@@ -169,9 +168,9 @@ fn records(
             "give each property its own id",
         ));
     }
-    if let Some(unknown) = args.only.iter().find(|id| !ids.contains(id.as_str())) {
+    if let Some(unknown) = chosen.iter().find(|id| !ids.contains(id.as_str())) {
         return Err(Stop::refused(
-            format!("--only names \"{unknown}\", which is not a property of package {package}"),
+            format!("--property names \"{unknown}\", which is not a property of package {package}"),
             format!(
                 "name one of: {}",
                 ids.into_iter().collect::<Vec<_>>().join(", ")
@@ -179,9 +178,9 @@ fn records(
         ));
     }
 
-    if !args.only.is_empty() {
-        properties.retain(|property| args.only.contains(&property.id));
-        units.retain(|unit| args.only.contains(&unit.property));
+    if !chosen.is_empty() {
+        properties.retain(|property| chosen.contains(&property.id));
+        units.retain(|unit| chosen.contains(&unit.property));
     }
 
     Ok((properties, units))

@@ -288,7 +288,7 @@ Other agents may run the gap check on the same machine at the same time. Give ea
 - **3.** An error in a tool. The run prints `error <message>`, and `error.log` in the report directory has the output. Report it with that file, and do not change the oracle to get around it.
 - **130 or 143.** A signal stopped the run.
 
-**Narrow a run while you iterate.** `--source <file>` checks one production file, and `--only <property id>` judges with one property. Both make a partial run, so run the full check before you call gaps closed.
+**Narrow a run while you iterate.** `--source <file>` checks one production file, and `--property <id>` judges with one property. Both make a partial run, so run the full check before you call gaps closed.
 
 Each gap comes with one instruction. Follow it, and follow step 8 of `cargo orckales skill design` for what a gap means. There are no equivalent mutants and no exits. A surviving mutant shows only that the current histories did not expose that code. If you believe the code is dead, first rule out a missing history, observation, or law, as that step says. Removing it is a production change, so tell the developer, and rerun the properties and the gap check. If a gap can be neither killed nor removed, stop work on that gap and report its id and evidence to the developer.
 

@@ -7,12 +7,11 @@ use std::path::Path;
 use orckales_core::evidence::{PROTOCOL, PropertyRecord};
 use serde::Serialize;
 
-use super::Args;
+use super::Run;
 use super::baseline::Baseline;
 use super::classify::{Class, Judged};
 use super::protocol::{Stop, say};
 use super::subjects::Mutant;
-use super::workspace::Workspace;
 
 #[derive(Serialize)]
 struct Results<'a> {
@@ -39,12 +38,10 @@ struct Counts {
 
 /// Writes the result and says it. Returns how many gaps the run found.
 pub fn finish(
-    workspace: &Workspace,
+    run: &Run<'_>,
     baseline: &Baseline,
-    args: &Args,
     mut judged: Vec<Judged>,
     unowned: &[Mutant],
-    out: &Path,
 ) -> Result<usize, Stop> {
     judged.sort_by(|a, b| {
         (&a.mutant.file, a.mutant.line, &a.mutant.name).cmp(&(
@@ -57,8 +54,8 @@ pub fn finish(
 
     let results = Results {
         protocol: PROTOCOL,
-        package: &workspace.package,
-        seed: args.seed,
+        package: &run.workspace.package,
+        seed: run.args.seed,
         provisional: baseline.provisional(),
         counts,
         properties: &baseline.properties,
@@ -66,9 +63,9 @@ pub fn finish(
         unowned,
     };
     let json = serde_json::to_string_pretty(&results).expect("the results are data");
-    write(&out.join("results.json"), &json)?;
+    write(&run.out.join("results.json"), &json)?;
 
-    let summary = out.join("summary.md");
+    let summary = run.out.join("summary.md");
     write(&summary, &markdown(&results, baseline))?;
 
     say_result(&results);

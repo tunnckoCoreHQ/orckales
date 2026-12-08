@@ -73,7 +73,7 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 
 **A mutant is `timeout`.** The tests of its owners did not end within the limit, which is 5 times the time of the baseline and at least 20 seconds. If production does not end under the mutant, make the driver bound its run and record that the run did not end, so that a law rejects it. If the tests are only slow, give a longer limit with `--timeout <seconds>`.
 
-**The run takes too long.** Each mutant runs the tests of its owners once. Check one production file with `--source <file>`, check with one property with `--only <property id>`, or run more mutants at a time with `--jobs <n>`. Finish with a run without `--source` and `--only`. Keep every history and every state. Lower `runs` before you remove a dimension of the grammar, and give the reason, because a lower budget is a weakening.
+**The run takes too long.** Each mutant runs the tests of its owners once. Check one production file with `--source <file>`, check with one property with `--property <id>`, or run more mutants at a time with `--jobs <n>`. Finish with a run without `--source` and `--property`. Keep every history and every state. Lower `runs` before you remove a dimension of the grammar, and give the reason, because a lower budget is a weakening.
 
 **A `note` line says `unowned`.** A file that the run checked has code that no property owns, so nothing judged its mutants. Add that code to the `owns` list of the property whose law covers it, or report it as outside the oracle.
 
