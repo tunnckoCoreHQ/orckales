@@ -26,7 +26,7 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 
 **The compiler says `expected Calibrated<_>, found Property<...>`.** The property has no calibration. Add `.calibrate_trace(...)` or `.calibrate_driver(...)` after the `Property { ... }` value.
 
-**The compiler says that the trait bound `Serialize` is not satisfied.** An observation, or a value given to `differs`, is a type of your own. Build the data with `orckales_core::serde_json::json!`, or add `serde` with its `derive` feature to the dev-dependencies and derive `Serialize`. The crate `orckales-core` exports `serde_json`, not `serde`.
+**The compiler says that the trait bound `Serialize` is not satisfied.** An observation, or a value given to `differs`, is a type of your own. Build the data with `orckales_core::serde_json::json!`, or derive `Serialize` from the export of `orckales-core`. Put `#[derive(orckales_core::serde::Serialize)]` and `#[serde(crate = "orckales_core::serde")]` on the type. Without that attribute, the compiler says that it cannot find the crate `serde`.
 
 **The package has only a binary target.** A file under `tests/` cannot import from a binary. Make the oracle file a test module inside the crate: `src/<name>_oracle.rs`, declared in `src/main.rs` with `#[cfg(test)] mod <name>_oracle;`. It then sees private items, so keep the model away from them, and tell the developer. Moving the logic into a library target is a production change, and the developer decides it.
 

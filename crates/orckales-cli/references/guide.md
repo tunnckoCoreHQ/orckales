@@ -558,7 +558,7 @@ An observation is stored as JSON data, and `differs` compares that data. Some Ru
 | A `HashSet`, or a list made from a `HashMap` | The order changes from run to run, and the determinism check fails. | A sorted `Vec`, a `BTreeSet`, or a `BTreeMap` |
 | A map whose keys are not text or numbers | It does not serialize, and the driver panics. | A list of pairs |
 
-The crate `orckales-core` exports `serde_json`, with `json!` and `Value`. To record a struct or an enum of your own, build the data with `json!`, or add `serde` with its `derive` feature to the dev-dependencies and derive `Serialize`.
+The crate `orckales-core` exports `serde_json`, with `json!` and `Value`, and `serde`. To record a struct or an enum of your own, build the data with `json!`, or derive `Serialize` from the export. Put `#[derive(orckales_core::serde::Serialize)]` and `#[serde(crate = "orckales_core::serde")]` on the type. The package needs no `serde` dependency of its own.
 
 Work counts and state probes count only on the thread that runs the driver. Work that production does on another thread is not counted.
 

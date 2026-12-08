@@ -1,6 +1,6 @@
 # The orckales-core API
 
-`orckales-core` is the library that oracle files are written with. It re-exports `proptest`, `proptest_state_machine`, and `serde_json`, so an oracle file needs no other dependency.
+`orckales-core` is the library that oracle files are written with. It re-exports `proptest`, `proptest_state_machine`, `serde`, and `serde_json`, so an oracle file needs no other dependency.
 
 ## Add it to a package
 
@@ -248,6 +248,19 @@ trace.reached()                     // Vec<String>
 A checkpoint is the named point where the contract owes an observable result. Record public facts only: return values, errors, and the results of public read methods.
 
 `float(value)` is the data of an `f64`. JSON has no number for NaN or for an infinity, so a plain `f64` records each of them as `null`. `float` records them as the texts `NaN`, `inf`, and `-inf`, and it records every other float as its number, which keeps the sign of zero. Use it for the observed float in the driver and for the owed float in the check. Convert an `f32` with `f64::from`.
+
+A struct or an enum of your own is data when it implements `Serialize`. Derive it from the `serde` that `orckales-core` exports, so the package needs no `serde` dependency of its own. The attribute `#[serde(crate = ..)]` is required. Without it, the derive looks for a crate named `serde` and does not find one.
+
+```rust
+use orckales_core::serde::Serialize;
+
+#[derive(Serialize)]
+#[serde(crate = "orckales_core::serde")]
+struct Seen {
+    key: u8,
+    loaded: bool,
+}
+```
 
 `caught(|| production())` returns `Result<T, String>` with the message of a panic. Use it in a driver when the contract owes a panic, and record the result as an observation. A panic that the driver does not catch is a driver crash, not a verdict.
 

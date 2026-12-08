@@ -22,7 +22,7 @@ pub use ambient::{probe, work};
 /// The versions of the crates that strategies, state machines, and
 /// observations are written with.
 #[cfg(feature = "oracle")]
-pub use {proptest, proptest_state_machine, serde_json};
+pub use {proptest, proptest_state_machine, serde, serde_json};
 
 #[cfg(feature = "evidence")]
 pub mod evidence;

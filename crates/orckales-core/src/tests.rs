@@ -850,3 +850,22 @@ fn a_float_is_compared_by_its_bit_pattern() {
     assert_eq!(trace(-0.0), trace(-0.0));
     assert_ne!(trace(0.0), trace(-0.0));
 }
+
+#[test]
+fn a_type_derives_serialize_through_the_export() {
+    #[derive(crate::serde::Serialize)]
+    #[serde(crate = "crate::serde")]
+    struct Seen {
+        key: u8,
+        loaded: bool,
+    }
+    let seen = Seen {
+        key: 4,
+        loaded: true,
+    };
+
+    assert_eq!(
+        differs("seen", "exact", seen, json!({ "key": 4, "loaded": true })),
+        Verdict::Pass
+    );
+}

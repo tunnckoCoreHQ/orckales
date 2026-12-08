@@ -44,7 +44,7 @@ cargo install --locked cargo-dylint dylint-link   # only for `cargo orckales lin
 Tell the developer the versions installed: `cargo orckales --version` and `cargo mutants --version`.
 
 - The new dependency changes `Cargo.lock`. Keep the change with the oracle.
-- `orckales-core` exports the `proptest`, `proptest_state_machine`, and `serde_json` that it runs on. Write strategies, state machines, and observations with those exports, such as `orckales_core::proptest::prelude::*`, also when the repository has its own proptest. Then the oracle uses the versions that the runtime uses.
+- `orckales-core` exports the `proptest`, `proptest_state_machine`, `serde`, and `serde_json` that it runs on. Write strategies, state machines, and observations with those exports, such as `orckales_core::proptest::prelude::*`, also when the repository has its own proptest. Then the oracle uses the versions that the runtime uses.
 - Production code depends on `orckales-core` only when it counts work or reports a state (`cargo orckales skill design`, steps 5 and 8). That line turns the default features off, so it builds neither proptest nor serde. It adds a call to production code, so ask the developer first:
 
   ```toml
