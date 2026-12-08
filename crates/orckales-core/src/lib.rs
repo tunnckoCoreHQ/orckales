@@ -57,7 +57,7 @@ pub use run::{Site, run};
 #[cfg(feature = "oracle")]
 pub use sequence::{Sequence, sequences};
 #[cfg(feature = "oracle")]
-pub use trace::{Observation, Observer, REACH, Trace, caught};
+pub use trace::{Observation, Observer, REACH, Trace, caught, float};
 #[cfg(feature = "oracle")]
 pub use verdict::{Verdict, Violation, differs, violation};
 

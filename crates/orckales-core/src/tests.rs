@@ -3,12 +3,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use proptest::prelude::*;
 use proptest_state_machine::ReferenceStateMachine;
+use serde_json::{Value, json};
 
 use crate::evidence::{self, Outcome, Record, Route, UnitRecord, WORK_BOUND};
 use crate::run::{Settings, Site, execute};
 use crate::{
     Calibrated, Histories, HistoryRef, Law, Observer, Oracle, Property, Sequence, Trace, Verdict,
-    differs, sequences, violation, work,
+    differs, float, sequences, violation, work,
 };
 
 const SITE: Site = Site {
@@ -820,4 +821,32 @@ fn a_mutant_run_over_a_failing_call_sequence_reports_the_law() {
         assert_eq!(campaign.outcome, Outcome::Violation, "{campaign:?}");
         assert_eq!(campaign.law.as_deref(), Some("last in, first out"));
     }
+}
+
+#[test]
+fn a_float_is_compared_by_its_bit_pattern() {
+    let passes = |actual: Value, expected: Value| {
+        differs("number", "exact", actual, expected) == Verdict::Pass
+    };
+
+    assert!(passes(float(f64::NAN), float(-f64::NAN)));
+    assert!(passes(float(f64::INFINITY), float(f64::INFINITY)));
+    assert!(passes(float(-0.0), float(-0.0)));
+    assert!(passes(json!({ "sum": [-0.0] }), json!({ "sum": [-0.0] })));
+
+    assert!(!passes(float(0.0), float(-0.0)));
+    assert!(!passes(json!({ "sum": [0.0] }), json!({ "sum": [-0.0] })));
+    assert!(!passes(float(f64::NAN), Value::Null));
+    assert!(!passes(float(f64::NAN), float(f64::INFINITY)));
+    assert!(!passes(float(f64::INFINITY), float(f64::NEG_INFINITY)));
+    assert!(!passes(json!(1), json!(1.0)));
+
+    let trace = |zero: f64| {
+        let mut observer = Observer::default();
+        observer.observe("zero", zero);
+
+        observer.into_trace()
+    };
+    assert_eq!(trace(-0.0), trace(-0.0));
+    assert_ne!(trace(0.0), trace(-0.0));
 }

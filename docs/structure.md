@@ -23,7 +23,7 @@ orckales/
 │   │       ├── histories.rs        # `Histories`: generated and enumerated sources, states
 │   │       ├── calibration.rs      # `Calibrated`, `HistoryRef`, the calibrate methods
 │   │       ├── sequence.rs         # `Sequence` and `sequences`, on proptest-state-machine
-│   │       ├── trace.rs            # `Observer`, `Trace`, `Observation`, `caught`
+│   │       ├── trace.rs            # `Observer`, `Trace`, `Observation`, `float`, `caught`
 │   │       ├── verdict.rs          # `Verdict`, `Violation`, `differs`, `violation`
 │   │       ├── ambient.rs          # `work::tick`, `work::add`, `probe`, for production code
 │   │       ├── evidence.rs         # The evidence records and their line format
@@ -94,3 +94,4 @@ orckales/
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: `docs.rs` and `document.rs` for the `docs` command, and one set of exit code names
+- 2026-12-08: `float` in `trace.rs`

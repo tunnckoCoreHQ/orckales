@@ -235,6 +235,7 @@ Histories::generated(sequences::<Calls>(1..40))
 
 ```rust
 observe.observe("slug", value);     // any value that serializes to JSON data
+observe.observe("mean", float(x));  // an f64 that can be NaN or an infinity
 observe.reach("eviction");          // the history entered a declared state
 
 trace.first("slug")                 // Option<&Value>
@@ -245,6 +246,8 @@ trace.reached()                     // Vec<String>
 ```
 
 A checkpoint is the named point where the contract owes an observable result. Record public facts only: return values, errors, and the results of public read methods.
+
+`float(value)` is the data of an `f64`. JSON has no number for NaN or for an infinity, so a plain `f64` records each of them as `null`. `float` records them as the texts `NaN`, `inf`, and `-inf`, and it records every other float as its number, which keeps the sign of zero. Use it for the observed float in the driver and for the owed float in the check. Convert an `f32` with `f64::from`.
 
 `caught(|| production())` returns `Result<T, String>` with the message of a panic. Use it in a driver when the contract owes a panic, and record the result as an observation. A panic that the driver does not catch is a driver crash, not a verdict.
 
@@ -257,6 +260,8 @@ first.and(|| second)                            // the first violation of a chai
 ```
 
 `differs` attaches both values, and a failure prints them as `observed:` and `owed:`. Compare exact values. A check that needs a relation, such as an order or a bound, computes it and returns `violation(..)` with the difference in words.
+
+`differs` compares a float by its bit pattern, so `0.0` differs from `-0.0`. Every NaN that `float` recorded is equal to every other NaN. Two traces compare by the same rule. `Trace` and `Observation` are equal when their values are the same data. The determinism check uses that comparison, and so does a calibration when it checks that the corrupted trace differs from the clean one.
 
 ## Work and probes
 

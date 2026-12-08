@@ -551,8 +551,8 @@ An observation is stored as JSON data, and `differs` compares that data. Some Ru
 
 | Value | What the data keeps | Record instead, when the law needs the distinction |
 | --- | --- | --- |
-| `f64::NAN` and the infinities | All three become `null`, which also equals `None`. | `value.to_bits()`, or a text form |
-| `-0.0` and `0.0` | They compare equal. | `value.to_bits()` |
+| `f64::NAN` and the infinities | A plain `f64` records all three as `null`, which also equals `None`. | `float(value)`, which records the texts `NaN`, `inf`, and `-inf` |
+| `-0.0` and `0.0` | They differ, because a float is compared by its bit pattern. | When the law permits both zeros, the same zero on both sides, such as `value + 0.0` |
 | An integer and a float | The data `7` differs from `7.0`. | The same type on both sides |
 | `Some(x)` and `x` | They are the same data. `None` is `null`. | A tagged form, such as `json!({ "some": x })` |
 | A `HashSet`, or a list made from a `HashMap` | The order changes from run to run, and the determinism check fails. | A sorted `Vec`, a `BTreeSet`, or a `BTreeMap` |

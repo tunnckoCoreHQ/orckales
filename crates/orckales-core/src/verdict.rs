@@ -3,7 +3,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::trace::encode;
+use crate::trace::{encode, same};
 
 /// The check's judgment of one history.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,7 +45,8 @@ pub fn violation(checkpoint: &str, law: &str, difference: &str) -> Verdict {
 }
 
 /// One exact comparison: a violation of `law` at `checkpoint` when `actual`
-/// and `expected` are different data, with both values attached.
+/// and `expected` are different data, with both values attached. A float is
+/// its bit pattern, so `0.0` differs from `-0.0`.
 pub fn differs(
     checkpoint: &str,
     law: &str,
@@ -54,7 +55,7 @@ pub fn differs(
 ) -> Verdict {
     let actual = encode(checkpoint, actual);
     let expected = encode(checkpoint, expected);
-    if actual == expected {
+    if same(&actual, &expected) {
         return Verdict::Pass;
     }
 
