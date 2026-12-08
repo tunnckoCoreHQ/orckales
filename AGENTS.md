@@ -22,7 +22,7 @@ cargo run -p orckales-cli -- orckales gaps -p orckales-demo --deny-gaps
 cargo publish --workspace --dry-run
 ```
 
-`cargo test` needs `cargo-mutants` 27.1.0 on the path. `docs/development.md` has the commands for the lints, which need a nightly toolchain and dylint.
+`cargo test` needs `cargo-mutants` 27.1.0 and `cargo-llvm-cov` 0.9.4 on the path. `docs/development.md` has the commands for the lints, which need a nightly toolchain and dylint.
 
 ## Rules of this repo
 
