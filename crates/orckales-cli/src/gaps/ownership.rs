@@ -181,6 +181,7 @@ fn within(path: &str, function: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::workspace::tests::this_package;
     use super::*;
 
     const CART: &str = "\
@@ -245,16 +246,66 @@ pub fn double(amount: u64) -> u64 {
             .collect()
     }
 
+    fn names(path: &str, function: &str) -> bool {
+        let source = source();
+        let entries = [entry("named", "src/cart.rs", Some(path))];
+        let ownership = Ownership::new(&entries, &source);
+
+        !owners(&ownership, "src/cart.rs", 1, function).is_empty()
+    }
+
+    fn property(id: &str, owns: &[&str]) -> PropertyRecord {
+        PropertyRecord {
+            protocol: evidence::PROTOCOL,
+            id: id.to_string(),
+            package: "orckales-cli".to_string(),
+            test: id.to_string(),
+            file: "tests/oracle.rs".to_string(),
+            statement: String::new(),
+            authority: String::new(),
+            limits: String::new(),
+            owns: owns.iter().map(|entry| entry.to_string()).collect(),
+            work: None,
+            states: Vec::new(),
+            measured: Vec::new(),
+        }
+    }
+
     #[test]
     fn an_owns_path_matches_whole_segments_in_order() {
-        assert!(within("Memo", "Memo::get"));
-        assert!(within("get", "Memo::get"));
-        assert!(within("Memo::get", "Memo::get"));
-        assert!(within("cache::Memo", "cache::Memo::get"));
+        assert!(names("Memo", "Memo::get"));
+        assert!(names("get", "Memo::get"));
+        assert!(names("Memo::get", "Memo::get"));
+        assert!(names("cache::Memo", "cache::Memo::get"));
 
-        assert!(!within("Mem", "Memo::get"));
-        assert!(!within("get::Memo", "Memo::get"));
-        assert!(!within("Memo::forget", "Memo::get"));
+        assert!(!names("Mem", "Memo::get"));
+        assert!(!names("get::Memo", "Memo::get"));
+        assert!(!names("Memo::forget", "Memo::get"));
+    }
+
+    #[test]
+    fn an_owns_entry_names_a_file_of_the_package_however_its_path_is_written() {
+        let workspace = this_package();
+        let properties = [property(
+            "main",
+            &["./src/main.rs#run", "src/gaps/../main.rs"],
+        )];
+
+        let entries = entries(&properties, &workspace).unwrap_or_else(|_| panic!("refused"));
+
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].file, "src/main.rs");
+        assert_eq!(entries[0].path, Some("run"));
+        assert_eq!(entries[1].file, "src/main.rs");
+        assert_eq!(entries[1].path, None);
+    }
+
+    #[test]
+    fn an_owns_entry_that_names_no_file_of_the_package_is_refused() {
+        let workspace = this_package();
+        let properties = [property("lost", &["src/nothing.rs#run"])];
+
+        assert!(entries(&properties, &workspace).is_err());
     }
 
     #[test]

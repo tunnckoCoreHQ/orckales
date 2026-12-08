@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Project Structure
 
-> Last updated: 2026-12-08
+> Last updated: 2026-12-09
 
 The repository is a Cargo workspace. The published crates are under `crates/`, and a small crate under oracle tests is under `examples/`. Two packages stay outside the workspace on purpose: the lints, which need a nightly toolchain, and the weak fixture, which the gap check tests run on alone.
 
@@ -77,7 +77,7 @@ orckales/
 | File | Role |
 | --- | --- |
 | `crates/orckales-core/src/run.rs` | Runs a property: the units, their order, shrinking, calibration, determinism, the work bound |
-| `crates/orckales-core/src/evidence.rs` | The contract between the library and the binary: `Record`, `PROTOCOL`, `MARKER`, the baseline file, and the rules of a route and of an `owns` entry |
+| `crates/orckales-core/src/evidence.rs` | The contract between the library and the binary: `Record`, `PROTOCOL`, `MARKER`, the baseline file, the rules of a route and of an `owns` entry, the name of an outcome in a report, and the replay command |
 | `crates/orckales-cli/src/gaps/mod.rs` | The order of a gap check and its exit codes |
 | `crates/orckales-cli/src/gaps/classify.rs` | Which class a mutant gets, and the message of each gap |
 | `crates/orckales-cli/src/gaps/ownership.rs` | Which properties answer for a mutant, by `owns` entry and by call |
@@ -105,4 +105,4 @@ orckales/
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: `docs.rs` and `document.rs` for the `docs` command, and one set of exit code names
-- 2026-12-08: `cargo_mutants.rs` and `ownership.rs` in the gap check, `source.rs` and the fixtures `scoped` and `calls` in the tree, `clippy.toml` of `orckales-cli`
+- 2026-12-09: `cargo_mutants.rs` and `ownership.rs` in the gap check, `source.rs` and the fixtures `scoped` and `calls` in the tree, `clippy.toml` of `orckales-cli`

@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use quote::ToTokens;
-use serde::Deserialize;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
@@ -35,19 +34,21 @@ impl Lines {
     }
 }
 
-/// A line and a column, both counted from 1, as cargo-mutants counts them.
-#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub struct Position {
     pub line: u32,
     pub column: u32,
 }
 
 impl Position {
+    pub fn counted_from_one(line: u32, column: u32) -> Self {
+        Self { line, column }
+    }
+
     fn of(place: proc_macro2::LineColumn) -> Self {
-        Self {
-            line: place.line as u32,
-            column: place.column as u32 + 1,
-        }
+        let column_counted_from_zero = place.column as u32;
+
+        Self::counted_from_one(place.line as u32, column_counted_from_zero + 1)
     }
 }
 

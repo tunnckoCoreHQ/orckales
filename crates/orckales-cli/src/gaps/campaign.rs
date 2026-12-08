@@ -28,10 +28,8 @@ struct Tally {
 }
 
 struct Waiting {
-    mutant: Mutant,
     owners_without_a_result: BTreeSet<String>,
-    ending: Ending,
-    records: Vec<Record>,
+    so_far: Settled,
 }
 
 struct Settled {
@@ -92,9 +90,7 @@ pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Mutant>) -> Result<V
 fn owner_runs(mutants: &[Mutant], judges: impl Fn(&str) -> bool) -> Vec<OwnerRun> {
     let owners: BTreeSet<&str> = mutants
         .iter()
-        .flat_map(|mutant| &mutant.owners)
-        .map(String::as_str)
-        .filter(|owner| judges(owner))
+        .flat_map(|mutant| mutant.judging_owners(&judges))
         .collect();
 
     owners
@@ -115,20 +111,18 @@ impl Tally {
         let waiting = mutants
             .into_iter()
             .map(|mutant| {
-                let owners_without_a_result = mutant
-                    .owners
-                    .iter()
-                    .filter(|owner| judges(owner))
-                    .cloned()
-                    .collect();
+                let owners_without_a_result =
+                    mutant.judging_owners(&judges).map(str::to_string).collect();
                 let waiting = Waiting {
-                    mutant,
                     owners_without_a_result,
-                    ending: Ending::Tested,
-                    records: Vec::new(),
+                    so_far: Settled {
+                        mutant,
+                        ending: Ending::Tested,
+                        records: Vec::new(),
+                    },
                 };
 
-                (waiting.mutant.name.clone(), waiting)
+                (waiting.so_far.mutant.name.clone(), waiting)
             })
             .collect();
 
@@ -144,19 +138,21 @@ impl Tally {
         if !one.owners_without_a_result.remove(owner) {
             return None;
         }
-        one.records.extend(evidence::read(&finished.log));
-        one.ending = one.ending.with(finished.ending);
+        one.so_far.records.extend(evidence::read(&finished.log));
+        one.so_far.ending = of_every_owner(one.so_far.ending, finished.ending);
         if !one.owners_without_a_result.is_empty() {
             return None;
         }
 
-        let one = entry.remove();
+        Some(entry.remove().so_far)
+    }
+}
 
-        Some(Settled {
-            mutant: one.mutant,
-            ending: one.ending,
-            records: one.records,
-        })
+fn of_every_owner(so_far: Ending, next: Ending) -> Ending {
+    match (so_far, next) {
+        (Ending::Unviable, _) | (_, Ending::Unviable) => Ending::Unviable,
+        (Ending::Timeout, _) | (_, Ending::Timeout) => Ending::Timeout,
+        (Ending::Tested, Ending::Tested) => Ending::Tested,
     }
 }
 
@@ -372,5 +368,29 @@ mod tests {
         assert!(first.is_some());
         let again = tally.add(STEPS, finished("in steps", Ending::Tested, ""));
         assert!(again.is_none());
+    }
+
+    #[test]
+    fn a_mutant_that_one_owner_could_not_build_is_unviable_and_a_timeout_outlasts_a_test() {
+        assert_eq!(
+            of_every_owner(Ending::Tested, Ending::Tested),
+            Ending::Tested
+        );
+        assert_eq!(
+            of_every_owner(Ending::Tested, Ending::Timeout),
+            Ending::Timeout
+        );
+        assert_eq!(
+            of_every_owner(Ending::Timeout, Ending::Tested),
+            Ending::Timeout
+        );
+        assert_eq!(
+            of_every_owner(Ending::Timeout, Ending::Unviable),
+            Ending::Unviable
+        );
+        assert_eq!(
+            of_every_owner(Ending::Unviable, Ending::Tested),
+            Ending::Unviable
+        );
     }
 }

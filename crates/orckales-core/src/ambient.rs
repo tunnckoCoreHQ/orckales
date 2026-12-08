@@ -17,12 +17,12 @@ thread_local! {
 /// when no history runs, and nothing on a thread that the driver did not
 /// start the history on.
 pub mod work {
-    /// Counts one unit of work in the running history.
+    /// Counts one unit of work in the history that runs on this thread.
     pub fn tick() {
         add(1);
     }
 
-    /// Counts `units` units of work in the running history.
+    /// Counts `units` units of work in the history that runs on this thread.
     pub fn add(units: u64) {
         super::WINDOW.with(|window| {
             if let Some(window) = window.borrow_mut().as_mut() {

@@ -27,8 +27,6 @@ const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
 const HASH_PRIME: u64 = 0x0100_0000_01b3;
 const RECORD_TEXT_LIMIT: usize = 1200;
 const DETERMINISM_SAMPLES: u64 = 3;
-const PASSES_UNSEEN_WHICH_ENDS_THE_SHRINKING: Result<(), TestCaseError> = Ok(());
-const NOT_THE_FAILURE_BEING_SHRUNK: Result<(), TestCaseError> = Ok(());
 
 /// Where a property is declared. `oracle_property!` fills it in.
 pub struct Site {
@@ -387,9 +385,9 @@ impl<O: Oracle> Runner<'_, O> {
         let stats = RefCell::new(Stats::new());
         let kept: RefCell<Option<Failure>> = RefCell::new(None);
         let result = TestRunner::new(config).run(&generated.strategy, |history| {
-            let mutant_run_has_its_failure = self.mutant && kept.borrow().is_some();
-            if mutant_run_has_its_failure {
-                return PASSES_UNSEEN_WHICH_ENDS_THE_SHRINKING;
+            let mutant_run_needs_no_shrinking = self.mutant && kept.borrow().is_some();
+            if mutant_run_needs_no_shrinking {
+                return Ok(());
             }
 
             let judgment = self.judge(&history);
@@ -399,9 +397,10 @@ impl<O: Oracle> Runner<'_, O> {
             };
 
             let mut kept = kept.borrow_mut();
-            let fails_in_another_way = kept.as_ref().is_some_and(|kept| kept.kind != failure.kind);
-            if fails_in_another_way {
-                return NOT_THE_FAILURE_BEING_SHRUNK;
+            let not_the_failure_being_shrunk =
+                kept.as_ref().is_some_and(|kept| kept.kind != failure.kind);
+            if not_the_failure_being_shrunk {
+                return Ok(());
             }
 
             let reason = failure.difference.clone();

@@ -168,12 +168,11 @@ fn pick<'a>(metadata: &'a Metadata, args: &Args) -> Result<&'a Package, Stop> {
             });
     }
 
-    // The full path first: the parent of a bare `Cargo.toml` is empty.
     let start = match &args.manifest_path {
         Some(manifest) => manifest
             .canonicalize()
             .ok()
-            .and_then(|manifest| manifest.parent().map(Path::to_path_buf)),
+            .and_then(|full_path| full_path.parent().map(Path::to_path_buf)),
         None => std::env::current_dir()
             .ok()
             .and_then(|directory| directory.canonicalize().ok()),
@@ -199,7 +198,7 @@ fn pick<'a>(metadata: &'a Metadata, args: &Args) -> Result<&'a Package, Stop> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use clap::Parser;
 
     use super::*;
@@ -210,7 +209,7 @@ mod tests {
         args: Args,
     }
 
-    fn this_package() -> Workspace {
+    pub fn this_package() -> Workspace {
         let given = Given::parse_from(["gaps", "--manifest-path", "Cargo.toml"]);
         let signals = Signals::listen().expect("the signals register");
 

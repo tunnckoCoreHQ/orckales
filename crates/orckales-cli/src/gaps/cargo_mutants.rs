@@ -12,11 +12,15 @@ const IGNORE_MUTANTS_TOML: &str = "--no-config";
 const CARGO_TEST_ARGUMENTS: [&str; 3] = ["--", "--tests", "--no-fail-fast"];
 const TEST_BINARY_ARGUMENTS: [&str; 2] = ["--", "--exact"];
 const RESULTS: &str = "mutants.out";
-/// cargo-mutants exits with 2 when a mutant was missed and with 3 when one
-/// timed out. Both are results.
-const RESULT_CODES: [i32; 3] = [0, 2, 3];
-/// cargo-mutants exits with 4 when the package fails with no mutant active.
-const BASELINE_FAILED: i32 = 4;
+const EVERY_MUTANT_WAS_CAUGHT: i32 = 0;
+const A_MUTANT_WAS_MISSED: i32 = 2;
+const A_MUTANT_TIMED_OUT: i32 = 3;
+const EXIT_CODES_WITH_RESULTS: [i32; 3] = [
+    EVERY_MUTANT_WAS_CAUGHT,
+    A_MUTANT_WAS_MISSED,
+    A_MUTANT_TIMED_OUT,
+];
+const THE_PACKAGE_FAILS_WITH_NO_MUTANT: i32 = 4;
 
 pub struct Listed {
     pub name: String,
@@ -47,8 +51,20 @@ struct ListedFunction {
 
 #[derive(Deserialize)]
 struct Span {
-    start: Position,
-    end: Position,
+    start: ListedPosition,
+    end: ListedPosition,
+}
+
+#[derive(Deserialize)]
+struct ListedPosition {
+    line: u32,
+    column: u32,
+}
+
+impl From<ListedPosition> for Position {
+    fn from(listed: ListedPosition) -> Self {
+        Position::counted_from_one(listed.line, listed.column)
+    }
 }
 
 pub struct TestRun<'a> {
@@ -69,16 +85,6 @@ pub enum Ending {
     Tested,
     Timeout,
     Unviable,
-}
-
-impl Ending {
-    pub fn with(self, other: Ending) -> Ending {
-        match (self, other) {
-            (Ending::Unviable, _) | (_, Ending::Unviable) => Ending::Unviable,
-            (Ending::Timeout, _) | (_, Ending::Timeout) => Ending::Timeout,
-            (Ending::Tested, Ending::Tested) => Ending::Tested,
-        }
-    }
 }
 
 #[derive(Deserialize)]
@@ -147,8 +153,8 @@ pub fn list(run: &Run<'_>) -> Result<Vec<Listed>, Stop> {
             function: entry
                 .function
                 .map(|function| plain_path(&function.function_name)),
-            from: entry.span.start,
-            to: entry.span.end,
+            from: entry.span.start.into(),
+            to: entry.span.end.into(),
         })
         .collect())
 }
@@ -215,7 +221,7 @@ pub fn finished(directory: &Path, waiting: &[String]) -> Vec<Finished> {
 pub fn has_results(status: ExitStatus) -> bool {
     status
         .code()
-        .is_some_and(|code| RESULT_CODES.contains(&code))
+        .is_some_and(|code| EXIT_CODES_WITH_RESULTS.contains(&code))
 }
 
 pub fn copy_build_failure(run: &Run<'_>, mutant: &str) -> Result<Option<String>, Stop> {
@@ -228,9 +234,9 @@ pub fn copy_build_failure(run: &Run<'_>, mutant: &str) -> Result<Option<String>,
         .arg(only(mutant));
 
     let check = process::run(command, &run.out.join("copy-check.log"), &run.signals)?;
-    let copy_builds = check.status.code() != Some(BASELINE_FAILED);
+    let fails_with_no_mutant = check.status.code() == Some(THE_PACKAGE_FAILS_WITH_NO_MUTANT);
 
-    Ok((!copy_builds).then_some(check.output))
+    Ok(fails_with_no_mutant.then_some(check.output))
 }
 
 fn on_the_package(run: &Run<'_>) -> Command {
@@ -355,14 +361,5 @@ mod tests {
             escape("replace += with *= in width"),
             r"replace \+= with \*= in width"
         );
-    }
-
-    #[test]
-    fn a_mutant_that_no_owner_built_is_unviable_and_a_timeout_outlasts_a_test() {
-        assert_eq!(Ending::Tested.with(Ending::Tested), Ending::Tested);
-        assert_eq!(Ending::Tested.with(Ending::Timeout), Ending::Timeout);
-        assert_eq!(Ending::Timeout.with(Ending::Tested), Ending::Timeout);
-        assert_eq!(Ending::Timeout.with(Ending::Unviable), Ending::Unviable);
-        assert_eq!(Ending::Unviable.with(Ending::Tested), Ending::Unviable);
     }
 }

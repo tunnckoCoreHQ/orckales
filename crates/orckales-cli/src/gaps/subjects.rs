@@ -32,6 +32,16 @@ impl Mutant {
             None => self.file.clone(),
         }
     }
+
+    pub fn judging_owners<'m>(
+        &'m self,
+        judges: &'m impl Fn(&str) -> bool,
+    ) -> impl Iterator<Item = &'m str> {
+        self.owners
+            .iter()
+            .map(String::as_str)
+            .filter(|owner| judges(owner))
+    }
 }
 
 #[derive(Default)]
@@ -87,9 +97,10 @@ fn checked_files(run: &Run<'_>, ownership: &Ownership<'_>) -> Result<BTreeSet<St
         return Ok(ownership.files().into_iter().map(str::to_string).collect());
     }
 
-    run.args
-        .sources
-        .iter()
+    let written: BTreeSet<&str> = run.args.sources.iter().map(String::as_str).collect();
+
+    written
+        .into_iter()
         .map(|written| run.workspace.require_file(written, "--source names"))
         .collect()
 }
@@ -113,7 +124,7 @@ impl Checked<'_> {
             let mutant = self.mutant(listed, file);
             if mutant.owners.is_empty() {
                 subjects.unowned.push(mutant);
-            } else if mutant.owners.iter().any(|owner| judges(owner)) {
+            } else if mutant.judging_owners(&judges).next().is_some() {
                 subjects.judged.push(mutant);
             } else {
                 subjects.blocked.push(mutant);

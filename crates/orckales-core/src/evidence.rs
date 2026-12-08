@@ -77,7 +77,7 @@ impl Route {
     }
 
     /// Whether a unit on this route also runs under a mutant. A unit on the
-    /// calibration route checks the oracle, on the unmodified code only.
+    /// calibration route checks the oracle, on unchanged production only.
     pub fn judges_mutants(self) -> bool {
         self != Route::Calibration
     }
