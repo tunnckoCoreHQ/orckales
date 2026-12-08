@@ -1,0 +1,8 @@
+{
+  "id": "whole-day",
+  "source": "src/fare.rs",
+  "find": "return DAY / 2;",
+  "replace": "return DAY;",
+  "intent": "a long ride costs a whole day pass",
+  "author": "the tests of cargo-orckales"
+}

@@ -201,6 +201,8 @@ orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1
 ```sh
 cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli
 cargo install --locked cargo-mutants
+cargo install --locked cargo-llvm-cov             # optional: the gap check needs it for the class `unreached`
+rustup component add llvm-tools-preview           # optional: cargo-llvm-cov needs it
 cargo install --locked cargo-dylint dylint-link   # only for `cargo orckales lint`
 ```
 
@@ -616,7 +618,7 @@ For a mutant, record its class, not only "killed". The gap check gives one class
 - The owner tests did not end in time (`timeout`).
 - Production panicked, or the test process ended, where no law judged it (`crashed`).
 - Only a framework check failed, such as reach (`framework-error`).
-- Every unit passed (`not-judged`, `extra-work`, or `not-observed`).
+- Every unit passed (`not-judged`, `extra-work`, `not-observed`, or `unreached`).
 
 These outcomes call for different conclusions, and only the first is a kill. If deleting one clause leaves the same obligation enforced elsewhere, survival does not show that the obligation is unnecessary. If an oracle kills a compound change, it may not distinguish each part. For each class and its instruction, run `cargo orckales docs gaps`. For a survivor whose missing history is not obvious, run `cargo orckales docs mutant-gap-search`.
 

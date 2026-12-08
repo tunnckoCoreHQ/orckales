@@ -79,7 +79,7 @@ For the types and methods named here, run `cargo orckales docs api`. For the out
 | kill | A mutant that a law rejects in a unit of an owner on any route except `random seed`. A plain `#[test]` kills nothing, because the gap check runs only the tests of the owners. |
 | survivor | A mutant that every unit of its owners passed. Every survivor is a gap. |
 | gap | Owned behavior that the oracles do not judge. The gap check reports it as a mutant that no law rejected on a route that replays. It closes only when a law kills the mutant or the code is removed. |
-| class | What the gap check says about one mutant. The classes `killed` and `unviable` are not gaps. The gap classes are `random-only-kill`, `crashed`, `framework-error`, `timeout`, `not-judged`, `extra-work`, `not-observed`, `blocked`, and `does-not-apply`. |
+| class | What the gap check says about one mutant. The classes `killed` and `unviable` are not gaps. The gap classes are `random-only-kill`, `crashed`, `framework-error`, `timeout`, `not-judged`, `extra-work`, `not-observed`, `unreached`, `blocked`, and `does-not-apply`. |
 | exit | Any reasoning or setting that puts a gap out of reach: calling a mutant equivalent or unobservable, accepting a gap, or hiding code from cargo-mutants with `#[mutants::skip]` or an exclusion in `.cargo/mutants.toml`. None is allowed. |
 | framework bug | A gap that no kill or removal can close. The agent stops work on that gap and reports the mutant id and the evidence. |
 | exclusion control | The control of ORC-004: a nearby invalid history that the grammar rejects. It is required. It is distinct from a quiet exclusion, which is a finding. |
@@ -89,6 +89,7 @@ For the types and methods named here, run `cargo orckales docs api`. For the out
 | does-not-apply | An authored mutant that nothing judged, because its source is no file of the package, its text to find does not occur exactly once in the source, or the package does not build with it. It is a gap. Its instruction says what to correct in the mutant. |
 | partial run | A run of the gap check that `--only`, `--source`, or `--property` restricts to a part of the package. Its counts are not the result of the package. |
 | failing law | A unit that fails with no mutant active. It judges nothing. The gap check leaves it out, and the passing units of the same property still judge. |
+| unreached | A survivor in code that no history of its owners reaches. Its instruction asks for a history that reaches the code. |
 | blocked | A mutant that nothing judged, because every one of its owners has no passing unit with no mutant active. Its instruction names the owners. A run in which an oracle file fails with no mutant active is provisional. |
 | unowned | Production code that no property owns. The gap check lists its mutants in `note` lines and in the report, and judges none of them. |
 | evidence record | One line of JSON that a property run writes for the gap check. A property record holds the law record and the `owns` list. A unit record holds how one unit ended, its work, a hash of its traces, and its reach. |

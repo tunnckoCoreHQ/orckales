@@ -5,6 +5,7 @@ mod authored;
 mod baseline;
 mod campaign;
 mod classify;
+mod coverage;
 mod journal;
 pub mod process;
 pub mod protocol;
@@ -39,7 +40,7 @@ const OUTPUT_FILES: [&str; 7] = [
     "copy-check.log",
     journal::DRAFT,
 ];
-const OUTPUT_DIRECTORIES: [&str; 3] = ["mutants", "authored", "copy-check"];
+const OUTPUT_DIRECTORIES: [&str; 4] = ["mutants", "authored", "copy-check", "coverage"];
 const LOCK: &str = "lock";
 
 #[derive(clap::Args)]
@@ -329,6 +330,7 @@ fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
     authored::run(&run, &baseline, subjects.authored, &mut progress)?;
 
     let mut judged = progress.judged;
+    coverage::reclassify(&run, &baseline, &mut judged)?;
     judged.extend(subjects.blocked.into_iter().map(classify::blocked));
     judged.extend(subjects.excluded.into_iter().map(classify::excluded));
 

@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Project Structure
 
-> Last updated: 2026-12-08
+> Last updated: 2026-12-09
 
 The repository is a Cargo workspace. The published crates are under `crates/`, and a small crate under oracle tests is under `examples/`. Two packages stay outside the workspace on purpose: the lints, which need a nightly toolchain, and the weak fixture, which the gap check tests run on alone.
 
@@ -47,6 +47,7 @@ orckales/
 │   │   │       ├── authored.rs     # The authored mutants: their files, their places, their runs
 │   │   │       ├── journal.rs      # The patch of one source file, and its restore
 │   │   │       ├── classify.rs     # The class of each mutant
+│   │   │       ├── coverage.rs     # The coverage of the owner tests, for the class `unreached`
 │   │   │       └── report.rs       # `results.json`, `summary.md`, the last lines
 │   │   ├── skills/                 # The agent skills, built into the binary
 │   │   ├── references/             # The reference documents, built into the binary
@@ -58,7 +59,8 @@ orckales/
 │   │       └── fixtures/
 │   │           ├── weak/           # A crate whose oracles are weak on purpose
 │   │           ├── authored/       # A crate with authored mutants in `mutants/`, one for each way one ends
-│   │           └── outside/        # A crate that does not build in a copy, with `greeting.txt`
+│   │           ├── outside/        # A crate that does not build in a copy, with `greeting.txt`
+│   │           └── unreached/      # A crate whose histories leave one branch out, with one authored mutant of it
 │   └── orckales-lints/             # The dylint library, outside the workspace
 │       ├── rust-toolchain.toml     # The nightly toolchain of the lints
 │       ├── src/lib.rs              # The four lints
@@ -100,3 +102,4 @@ orckales/
 - 2026-12-08: `docs.rs` and `document.rs` for the `docs` command, and one set of exit code names
 - 2026-12-08: `float` in `trace.rs`
 - 2026-12-08: Added `authored.rs`, `journal.rs`, and the `authored` fixture
+- 2026-12-09: `coverage.rs` for the class `unreached`, and the fixture `unreached`

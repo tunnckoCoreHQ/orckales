@@ -341,6 +341,7 @@ Run the gap check on the owned code as step 7 of `cargo orckales skill setup` sa
 
 - **There are no equivalent mutants.** A surviving mutant shows a missing history, observation, or law, or it shows dead code.
 - **There are no exclusions.** `#[mutants::skip]`, an exclusion in `.cargo/mutants.toml`, and a narrowed `owns` list that drops code with a gap are exits.
+- **`unreached`** is code that no history of its owners runs. Add the missing dimension to the history grammar, or add a constructed history that reaches the code. The gap check gives this class only when `cargo-llvm-cov` is installed. Without it, such a mutant is `not-observed`.
 - **`not-observed`** is an effect that the driver does not record, or one that no history makes different. A changed condition can still lead to the same result when both branches agree on every generated input. Then add a history where they diverge. Otherwise, record the effect.
 - **`not-judged`** is an observation that changed while every check accepted it. Make a law reject it. If the mutant only moved production to another member of an allowed set, it is an allowed alternative. Report it with its id, the clause, and the history, apart from the kills. Do not strengthen the law or change production to kill it. The developer decides whether that blocks the work.
 - **`extra-work` is a fast path.** The change gives the same results for more work. Keep the shortcut, and declare the bound that the directive names, `work: Some(ratio)` on the property, which kills the mutant under the law `work bound`.

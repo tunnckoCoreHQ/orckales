@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Orckales
 
-> Last updated: 2026-12-08
+> Last updated: 2026-12-09
 
 Orckales is an oracle testing toolkit for Rust. A test states a law, predicts the result with an independent model, runs real production through a driver, and lets only the check judge. A gap check then changes the production code with cargo-mutants and reports each change that no law rejects. This file covers the purpose, the stack, and the entry points.
 
@@ -16,6 +16,7 @@ Orckales is an oracle testing toolkit for Rust. A test states a law, predicts th
 | History generation and shrinking | `proptest` 1.12 |
 | Call sequences | `proptest-state-machine` 0.9, sequential only |
 | Mutation engine | `cargo-mutants` 27.1, run as a child process |
+| Coverage | `cargo-llvm-cov` 0.9, run as a child process, optional |
 | Lints | `dylint` 6, on the nightly toolchain that `crates/orckales-lints/rust-toolchain.toml` pins |
 | Command line | `clap` 4 |
 | CI | CircleCI on Linux, `.circleci/config.yml` |
@@ -47,3 +48,4 @@ Orckales is a Cargo workspace with one library, one binary, and one lint library
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: The binary has the `docs` command
+- 2026-12-09: The gap check measures coverage with cargo-llvm-cov

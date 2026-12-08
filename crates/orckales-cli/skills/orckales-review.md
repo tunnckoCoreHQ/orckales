@@ -55,7 +55,7 @@ To check a claim yourself, run the property with `cargo test -p <package> -- --e
 
 Lint, reach counts, the gap check, and calibrations miss the weaknesses below. Look for each one across the whole oracle, not only the diff. This search is your main job.
 
-- **Run but not checked.** A history executes the code, but the check never observes its effect. Reach passes anyway. Find a line that the oracle claims, and name the mutant on it that would survive. The gap check measures no coverage, so it reports code that no history ran and an effect that no check reads under the same class, `not-observed`.
+- **Run but not checked.** A history executes the code, but the check never observes its effect. Reach passes anyway. Find a line that the oracle claims, and name the mutant on it that would survive. With `cargo-llvm-cov` installed, the gap check reports code that no history ran as `unreached`, and an effect that no check reads as `not-observed`. Without it, the gap check measures no coverage, and both are `not-observed`.
 - **A model that copies production.** The model mirrors production's branches, classifications, or helpers, so both agree on the same wrong answer. Compare the model's structure with production, not only its results.
 - **A grammar narrower than the law.** The law claims a value domain, action, or case that the grammar never generates. Examples:
   - a value or a character class that the strategy never produces

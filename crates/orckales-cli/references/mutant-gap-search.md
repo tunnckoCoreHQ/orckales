@@ -44,6 +44,7 @@ An authored mutant is an edit that you design and write as a file. The gap check
    | Class | What the gap check saw | What it can show |
    | --- | --- | --- |
    | `not-observed` | No observation changed, and no unit did more work. | A missing history, a missing observation, or dead code. |
+   | `unreached` | No observation changed, no unit did more work, and no history of the owners reached the line of the mutant. | A missing history, or dead code. |
    | `not-judged` | An observation changed, and every check accepted it. | A missing or loose law, an allowed alternative, or a law question. |
    | `extra-work` | No observation changed, and a unit did more work. | A missing work bound. |
 
@@ -75,7 +76,7 @@ An authored mutant is an edit that you design and write as a file. The gap check
 
 Keep raw logs with the task unless the task asks to publish them.
 
-**Control.** Public observations decide claims about the product. Check that each probe reaches the path and the premise that it names. A green suite does not prove that no gap exists. The gap check measures no coverage, so `not-observed` does not say whether a history reached the mutated decision. To find out, put a `panic!` at the decision as an authored mutant. If a unit fails or a trace changes, a history reaches the decision. If the class is `not-observed`, no history of that run reaches it.
+**Control.** Public observations decide claims about the product. Check that each probe reaches the path and the premise that it names. A green suite does not prove that no gap exists. The gap check measures the coverage of lines, and only when `cargo-llvm-cov` is installed. `unreached` says that no history reached the line of the mutant. `not-observed` does not say whether a history reached the mutated decision: a history can reach the line and not the decision, and without coverage the class says nothing about reach. To find out, put a `panic!` at the decision as an authored mutant. If a unit fails or a trace changes, a history reaches the decision. If the class is `not-observed` or `unreached`, no history of that run reaches it.
 
 **Distortion.**
 

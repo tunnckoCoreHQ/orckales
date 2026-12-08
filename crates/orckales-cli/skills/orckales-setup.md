@@ -38,6 +38,8 @@ Install the commands. They go to cargo's bin directory, outside the repository, 
 ```sh
 cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli
 cargo install --locked cargo-mutants
+cargo install --locked cargo-llvm-cov             # optional: the gap check needs it for the class `unreached`
+rustup component add llvm-tools-preview           # optional: cargo-llvm-cov needs it
 cargo install --locked cargo-dylint dylint-link   # only for `cargo orckales lint`
 ```
 

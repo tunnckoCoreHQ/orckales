@@ -1,5 +1,6 @@
 //! `cargo orckales gaps`, through the real binary, on a crate whose oracles
-//! are weak on purpose. These tests need `cargo-mutants` on the path.
+//! are weak on purpose. These tests need `cargo-mutants` and `cargo-llvm-cov`
+//! on the path.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -183,9 +184,15 @@ fn the_gap_check_names_each_weakness_of_the_fixture() {
     assert_eq!(killed["rejections"][0]["property"], "parcel-fee");
     assert_eq!(killed["rejections"][0]["law"], "fee");
 
-    // No history is a heavy parcel, so nothing runs the changed code.
+    // No history is a heavy parcel, so no history reaches the changed code.
     assert_eq!(
         mutant(&results, "replace + with * in fee")["class"],
+        "unreached"
+    );
+    // Every history reaches the comparison, and no parcel weighs `HEAVY`
+    // grams, where `>` and `>=` differ.
+    assert_eq!(
+        mutant(&results, "replace > with >= in fee")["class"],
         "not-observed"
     );
     // The driver records `signature`, and no law compares it.
@@ -441,6 +448,83 @@ fn only_the_tests_of_its_owners_judge_a_mutant() {
     assert!(names.iter().all(|name| name.contains("twice")), "{names:?}");
 }
 
+#[test]
+fn a_survivor_in_code_that_no_history_of_its_owners_reaches_is_unreached() {
+    let out = tempfile::tempdir().unwrap();
+    let mutants = fixture_path("unreached", "mutants");
+    let source = fixture_path("unreached", "src/fare.rs");
+    let before = read(&source);
+
+    let output = gaps_of(
+        "unreached",
+        &["--mutants", mutants.to_str().unwrap(), "--deny-gaps"],
+        out.path(),
+    );
+    let lines = lines(&output);
+    let results = results(out.path());
+
+    // Two properties answer for `fare`, and no history of either is a long
+    // ride.
+    let unreached = mutant(&results, "replace / with * in fare");
+    assert_eq!(unreached["class"], "unreached", "{}", lines.join("\n"));
+    assert_eq!(
+        unreached["owners"],
+        serde_json::json!(["medium-fare", "short-fare"])
+    );
+    let message = unreached["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("No history of `medium-fare` or `short-fare` reaches this code"),
+        "{message}"
+    );
+    assert!(
+        message.contains("Add a history that reaches it"),
+        "{message}"
+    );
+
+    // The histories of `medium-fare` reach the test for a long ride, so this
+    // survivor is not unreached, although no history of `short-fare` reaches
+    // it. No history has `LONG` stops, where `>` and `>=` differ.
+    assert_eq!(
+        mutant(&results, "replace > with >= in fare")["class"],
+        "not-observed"
+    );
+
+    // Coverage is of the source as it was, after the authored mutants ran:
+    // the authored mutant of the long ride is unreached too.
+    let authored = mutant(&results, "a long ride costs a whole day pass");
+    assert_eq!(authored["id"], "authored:whole-day");
+    assert_eq!(authored["class"], "unreached", "{}", lines.join("\n"));
+    assert_eq!(read(&source), before);
+
+    assert_lines(
+        &lines,
+        &[
+            "orckales: progress 15/15 not-observed authored:whole-day ",
+            "orckales: legend not-observed: ",
+            "orckales: legend unreached: No history of the owners reaches the code",
+            "orckales: gap not-observed L19 ",
+            "orckales: gap unreached L20 m",
+            "orckales: gap unreached L20 authored:whole-day ",
+        ],
+    );
+    assert_eq!(results["counts"]["by_class"]["unreached"], 3);
+    let summary = read(&out.path().join("summary.md"));
+    assert!(summary.contains("- **unreached** `m"), "{summary}");
+    assert!(
+        summary.contains("| a long ride costs a whole day pass | unreached |"),
+        "{summary}"
+    );
+
+    // Each owner has a coverage run of its own.
+    for owner in ["1", "2"] {
+        let report = out.path().join("coverage").join(owner).join("lcov.info");
+        assert!(report.is_file(), "no {}", report.display());
+    }
+
+    // `unreached` is a gap, and `--deny-gaps` makes it exit code 1.
+    assert_eq!(output.status.code(), Some(1), "{}", lines.join("\n"));
+}
+
 /// The gap check with its output in a pipe, and the lines it wrote before
 /// the reader closed the pipe.
 #[cfg(target_os = "linux")]
@@ -570,10 +654,13 @@ fn authored_mutants_are_applied_in_place_and_judged_as_the_others() {
     );
     assert!(!of_fare.contains("cap-holds"), "{of_fare}");
 
-    // No history is a ride of 100 stops, and the existing classes say so.
+    // No history is a ride of 100 stops. Coverage ran for the owner, and
+    // the mutant is not unreached: every history reaches its line, which
+    // has no test for a long ride in the source as it was.
     let survivor = mutant(&results, "a ride of 100 stops or more is free");
     assert_eq!(survivor["class"], "not-observed");
     assert_eq!(survivor["owners"], serde_json::json!(["fare-of-ride"]));
+    assert!(out.path().join("coverage/1/lcov.info").is_file());
     // The test of the owner does not end, and the time limit ends it.
     let endless = mutant(
         &results,

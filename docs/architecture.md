@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Architecture
 
-> Last updated: 2026-12-08
+> Last updated: 2026-12-09
 
 Orckales has two halves that run in different processes. The library runs oracle properties inside `cargo test`. The binary runs the gap check around `cargo test` and cargo-mutants. This file covers how a property runs, how the gap check runs, and what the two halves send to each other.
 
@@ -22,7 +22,7 @@ A user writes an oracle file with `orckales-core` and declares each property wit
 | Runtime | `crates/orckales-core/src/run.rs` | Runs a property as units and renders failures |
 | Ambient counters | `crates/orckales-core/src/ambient.rs` | Work counts and state probes that production code reports |
 | Evidence | `crates/orckales-core/src/evidence.rs` | The records of a run, as JSON lines |
-| Gap check | `crates/orckales-cli/src/gaps/` | Baseline, mutant selection, the cargo-mutants run, the authored mutants, classes, the report |
+| Gap check | `crates/orckales-cli/src/gaps/` | Baseline, mutant selection, the cargo-mutants run, the authored mutants, classes, coverage, the report |
 | Skills | `crates/orckales-cli/src/skill.rs` | Prints the skills built into the binary, and writes pointers to them |
 | Reference documents | `crates/orckales-cli/src/docs.rs` | Lists and prints the reference documents built into the binary |
 | Lint runner | `crates/orckales-cli/src/lint.rs` | Starts `cargo dylint` with the oracle lints |
@@ -67,6 +67,9 @@ cargo orckales gaps                              crates/orckales-cli/src/gaps/mo
                            cargo test -- --exact <test> for each owner, restore
       ← authored/<id>/build.log and test-<n>.log
   → classify               one class for each mutant
+  → coverage::reclassify   only when a mutant is `not-observed`: one `cargo llvm-cov` for each of its owners, -- --exact <its test>
+                           with no mutant active, ORCKALES_EVIDENCE=1, PROPTEST_RNG_SEED=<seed>
+      ← coverage/<n>/lcov.info: the mutant becomes `unreached` when its line has no hit for every owner
   → report::finish         results.json, summary.md, the summary and gap lines
 ```
 
@@ -113,8 +116,8 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 
 - **What**: what the gap check concludes about one mutant.
 - **Where**: `crates/orckales-cli/src/gaps/classify.rs`
-- **Used by**: `campaign.rs`, `authored.rs`, and `report.rs`.
-- **Why it matters**: only `killed` and `unviable` are not gaps. The order of the tests in `gap` decides the class when more than one applies.
+- **Used by**: `campaign.rs`, `authored.rs`, `coverage.rs`, and `report.rs`.
+- **Why it matters**: only `killed` and `unviable` are not gaps. The order of the tests in `gap` decides the class when more than one applies. `coverage.rs` then decides between `not-observed` and `unreached`.
 
 ## External Dependencies
 
@@ -123,6 +126,7 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 | proptest | Strategies, the runner, shrinking, regression files | `crates/orckales-core/src/run.rs`, `histories.rs` |
 | proptest-state-machine | Legal call sequences and their shrinking | `crates/orckales-core/src/sequence.rs` |
 | cargo-mutants | The mutants, their builds, and their test runs | `crates/orckales-cli/src/gaps/subjects.rs`, `campaign.rs` |
+| cargo-llvm-cov | The line coverage of the owner tests. Optional: without it no mutant is `unreached` | `crates/orckales-cli/src/gaps/coverage.rs` |
 | dylint | Loading and running the lint library | `crates/orckales-cli/src/lint.rs`, `crates/orckales-lints/` |
 
 ## Architectural Decisions
@@ -141,3 +145,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-08: A hand-written `Sequence` that breaks a precondition fails its history as a framework error
 - 2026-12-08: `ORCKALES_RUNS_MULTIPLIER` multiplies the run budget of the random campaign
 - 2026-12-08: The gap check runs authored mutants in place, with a journal and a lock on the output directory
+- 2026-12-09: The gap check measures coverage with cargo-llvm-cov, for the class `unreached`

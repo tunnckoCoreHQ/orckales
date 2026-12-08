@@ -212,7 +212,7 @@ Each change keeps the purpose of the requirement. No requirement was removed.
 | ORC-004 | A fixed or constructed history may leave the bounds of the grammar, with a line in `limits` | The runtime does not check a hand-written history against the grammar. |
 | ORC-005 | The error `OracleDataError` became a panic in the driver | An observation that is not data panics where the driver records it. |
 | ORC-006 | Every property needs a calibration, and each calibration names its history | The type of `oracle_property!` requires it. |
-| ORC-006 | The outcomes of a mutant are the classes of the gap check, and "unreached path" is gone | The gap check measures no coverage. |
+| ORC-006 | The outcomes of a mutant are the classes of the gap check. For a mutant applied by hand, "unreached path" is gone | The gap check measures coverage, and a run by hand does not. |
 | ORC-007 | The raw campaign APIs are those of proptest | The engine is proptest. |
 | ORC-010 | The `AggregateError` example became separate observations and `Drop` | Rust has no aggregate error type in its standard library. |
 | ORC-015 | A constructed history is a unit of its own, not a part of every campaign | The runtime runs it once over its bases. |

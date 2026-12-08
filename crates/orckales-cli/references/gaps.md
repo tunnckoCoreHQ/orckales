@@ -17,6 +17,8 @@ cargo orckales gaps --deny-gaps
 
 It needs `cargo-mutants` on the path: `cargo install --locked cargo-mutants`. It runs on Unix systems, and CI tests it on Linux.
 
+It measures coverage with `cargo-llvm-cov` when that tool is on the path: `cargo install --locked cargo-llvm-cov`, and `rustup component add llvm-tools-preview`. The tool is optional. Without it, no mutant gets the class `unreached`.
+
 | Flag | Meaning | Default |
 | --- | --- | --- |
 | `--manifest-path <PATH>` | The `Cargo.toml` of the package or of its workspace. | The current directory. |
@@ -44,7 +46,9 @@ It needs `cargo-mutants` on the path: `cargo install --locked cargo-mutants`. It
 6. It lists the mutants of the package with cargo-mutants, and it reads the source of the package to find the functions that owned code calls. It keeps the mutants that a property owns. It leaves out the mutants of probe-only code. It finds the place and the owners of each authored mutant.
 7. It runs cargo-mutants once for each property that owns a mutant, with the same seed and with the baseline records. A run gives its mutants the test of that one property and no other test. A test of another oracle cannot decide how a mutant ends, and a test that does not end cannot hide the verdict of another owner. Every run builds in the directory `build`, so the dependencies compile once.
 8. It applies each authored mutant in place in the package, one at a time, runs the test of each of its owners, and restores the source file.
-9. It classifies each mutant, writes `results.json` and `summary.md`, and prints the result.
+9. It classifies each mutant.
+10. When a mutant is `not-observed`, it measures the coverage of the owner tests, and each such mutant in code that no history reaches becomes `unreached`. See "Coverage".
+11. It writes `results.json` and `summary.md`, and prints the result.
 
 ## Ownership
 
@@ -126,9 +130,10 @@ Every line starts with `orckales: <kind>`. The lines of one failing unit are ind
 | `config` | First. | `package <name>, seed <n>, out <dir>`, then `, partial (<flags>)` when `--only`, `--source`, or `--property` restricts the run |
 | `baseline` | Once for each oracle file, then once for all. | `pass <file>: <n> properties, <u> units`, or `fail <file>: <k> of <n> properties fail`, then `all <n> oracle files pass` or `<k> of <n> oracle files failed (provisional)` |
 | `note` | Before the mutants run. | `restored <file> from the journal of a run that did not end`, `unowned <place> L<line> <change>`, an `owns` path that no mutant is in, or `<n> mutants of probe-only code are left out` |
+| `note` | After the last mutant, when coverage cannot run. | `cargo-llvm-cov is not installed`, with the install command, or `the coverage run of <property> failed`, with the path of its log. |
 | `excluded` | Before the mutants run. | `<place> L<line> <id> mutants::skip` for an attribute that hides owned code. |
 | `blocked` | Before the mutants run. | `<place> L<line> <id> <change>` for a mutant whose owners all fail in the baseline. |
-| `progress` | After each mutant. | `<done>/<total> <class> <id> <change>`. The mutants of cargo-mutants and the authored mutants count in one total, and the authored mutants come last. |
+| `progress` | After each mutant. | `<done>/<total> <class> <id> <change>`. The mutants of cargo-mutants and the authored mutants count in one total, and the authored mutants come last. The class is the one before coverage: a mutant that is `not-observed` here can be `unreached` in its `gap` line. |
 | `busy` | Every 30 seconds without a result. | `<done>/<total> mutants after <s>s, with the test of <property>` |
 | `summary` | After the last mutant. | `<n> mutants in owned code: <k> killed, <g> gaps, <u> unviable; <w> unowned`, then ` (partial)` for a partial run, then ` (provisional)` when an oracle file failed in the baseline |
 | `legend` | Once for each class of gap that is present. | `<class>: <what it is and what to do>` |
@@ -164,6 +169,7 @@ A mutant has one class. Only `killed` and `unviable` are not gaps.
 | `killed` | A law rejected the mutant in a unit that replays: a fixed seed, a constructed history, a fixed history, or an enumerated history. | Nothing. |
 | `unviable` | A mutant of cargo-mutants did not compile. | Nothing. |
 | `not-observed` | No observation changed, and no unit did more work. | Observe the value the code changes in the driver of its owner, and let a law compare it. Where the changed code gives the same result on every history, add a constructed history on which it gives a different one. |
+| `unreached` | No history of the owners reaches the code: the line of the mutant has no hit in the coverage of the owner tests. | Add a history that reaches the code: add the missing dimension to the history grammar, or add a constructed history. |
 | `not-judged` | An observation changed, and every check accepted it. | Make a law of the owner reject the changed observation. |
 | `extra-work` | No observation changed, and a unit did more work. The mutant lost a shortcut. | Declare `work: Some(<ratio>)` on the owner. The message gives a ratio between the two work counts. |
 | `random-only-kill` | A law rejected the mutant only in the random campaign. | Keep the counterexample as a fixed history with `.fixed(..)`. |
@@ -174,7 +180,7 @@ A mutant has one class. Only `killed` and `unviable` are not gaps.
 | `excluded` | A `mutants::skip` attribute hides owned code from cargo-mutants, so no mutant of it was judged. | Remove the attribute. |
 | `does-not-apply` | An authored mutant has no place in its source, or the package does not build with it, so nothing judged it. | Correct the file of the mutant. The message says which field. |
 
-For a mutant that ran, the check tests for the classes in this order: a law verdict on a route that replays, a law verdict in the random campaign, a timeout, a crash, a framework failure, a changed trace, more work, and then `not-observed`.
+For a mutant that ran, the check tests for the classes in this order: a law verdict on a route that replays, a law verdict in the random campaign, a timeout, a crash, a framework failure, a changed trace, more work, and then `not-observed`. Coverage then makes a `not-observed` mutant `unreached` when no history reaches its line.
 
 A crash is a gap and not a kill. A panic says that production stopped. It does not say which promise the mutant broke, and a later change to the panic would go unseen.
 
@@ -187,6 +193,21 @@ A change that only removes a fast path gives the same observations. The check se
 3. In a mutant run, a unit that passes every law fails under the law `work bound` when its work is more than `ratio` times the work of the same unit in the baseline.
 
 The seed is the same in both runs, so the histories are the same, and the counts compare one to one. A property that declares `work` while its histories count no work fails with the unit `work bound`.
+
+## Coverage
+
+A mutant that changed no observation and no work count has one of two causes, and each needs its own correction. No history reaches the code, and the correction is a history. Or a history reaches the code and no observation shows the change, and the correction is an observation. Coverage tells the two apart.
+
+1. The check measures coverage only when at least one mutant is `not-observed`, after every mutant has a class: the mutants of cargo-mutants and the authored mutants. No source file holds a mutant then.
+2. It runs `cargo llvm-cov` once for each property that owns such a mutant. A run holds the test of that one property, with no mutant active, with `ORCKALES_EVIDENCE=1` and the seed.
+3. A `not-observed` mutant becomes `unreached` when its line has no hit in the coverage of every one of its owners.
+4. The mutant stays `not-observed` when a history of one owner reaches its line, and when coverage has no record for the line.
+
+Coverage counts lines. A line with a hit can hold code that no history ran, such as the right side of `&&`. A mutant of that code stays `not-observed`.
+
+The line of an authored mutant is the line where the code of its `find` text starts, and coverage is of the source without the mutant. An authored mutant that adds a branch to a line with a hit stays `not-observed`, although no history takes the new branch.
+
+Coverage is optional. When `cargo-llvm-cov` is not installed, or a coverage run fails, the check prints one `note` line with the install command or with the path of the log. Then every such mutant stays `not-observed`, and the exit code is the same as without coverage. A test of an owner that fails with no mutant active makes its coverage run fail.
 
 ## The seed
 
@@ -208,9 +229,10 @@ The output directory holds these files. A new run removes the files of the run b
 | `baseline.log` | The output of the baseline tests. |
 | `mutants/<n>/` | One directory for each property that owns a mutant, in the order of the property ids: `cargo-mutants.log` with the output of cargo-mutants, and `mutants.out/` with one log for each mutant. |
 | `authored/<id>/` | One directory for each authored mutant that has a place: `build.log` with the build of the package with the mutant, and `test-<n>.log` with the test of its owner number `<n>`. |
+| `coverage/<n>/` | One directory for each property that owns a `not-observed` mutant, in the order of the property ids: `lcov.info` with the coverage of its test, and `cargo-llvm-cov.log` with the output of cargo-llvm-cov. |
 | `journal.json` | The path and the original content of the source file that holds an authored mutant. The file is there only while a mutant is in the source. |
 | `lock` | The file that the run locks. It stays after the run, and it holds nothing. |
-| `build/` | The build directory of the mutants of cargo-mutants. A new run keeps it, so the dependencies do not compile again. |
+| `build/` | The build directory of the mutants of cargo-mutants. Its directory `coverage` is the build directory of the coverage runs. A new run keeps it, so the dependencies do not compile again. |
 | `copy-check.log`, `copy-check/` | The check of the unchanged copy, which runs only when no mutant built. |
 | `error.log` | The output of the tool that failed, after exit code 3. |
 

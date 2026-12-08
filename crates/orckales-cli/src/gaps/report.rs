@@ -174,6 +174,9 @@ fn legend(class: Class) -> &'static str {
         Class::NotObserved => {
             "No observation changed, and no unit did more work. Observe the value the code changes in the driver of its owner, and let a law compare it; or add a constructed history on which the changed code gives a different result."
         }
+        Class::Unreached => {
+            "No history of the owners reaches the code: the line of the mutant has no hit in the coverage of the owner tests. Add a history that reaches it: add the missing dimension to the history grammar, or add a constructed history."
+        }
         Class::NotJudged => {
             "An observation changed, and every check accepted it. Make a law of the owner reject the changed observation."
         }
