@@ -5,6 +5,21 @@ use orckales_core::{
 };
 use orckales_weak::prices::by_price;
 
+const NO_BOUND_ON_THE_WORK_OF_THE_SORT: Option<f64> = None;
+
+fn sorted_with_no_code_of_production(prices: &[u64]) -> Vec<u64> {
+    let mut sorted: Vec<u64> = Vec::new();
+    for price in prices {
+        let position = sorted
+            .iter()
+            .position(|kept| kept > price)
+            .unwrap_or(sorted.len());
+        sorted.insert(position, *price);
+    }
+
+    sorted
+}
+
 struct InOrder;
 
 impl Oracle for InOrder {
@@ -12,16 +27,7 @@ impl Oracle for InOrder {
     type Expected = Vec<u64>;
 
     fn model(&self, prices: &Vec<u64>, _trace: &Trace) -> Vec<u64> {
-        let mut owed: Vec<u64> = Vec::new();
-        for price in prices {
-            let position = owed
-                .iter()
-                .position(|kept| kept > price)
-                .unwrap_or(owed.len());
-            owed.insert(position, *price);
-        }
-
-        owed
+        sorted_with_no_code_of_production(prices)
     }
 
     fn driver(&self, prices: &Vec<u64>, observe: &mut Observer) {
@@ -48,7 +54,7 @@ oracle_property!(
             .fixed_seeds(&[1])
             .fixed("a pair in order", vec![1, 3], &[])
             .fixed("a pair out of order", vec![3, 1], &[]),
-        work: None,
+        work: NO_BOUND_ON_THE_WORK_OF_THE_SORT,
     }
     .calibrate_trace(
         "the prices as given",

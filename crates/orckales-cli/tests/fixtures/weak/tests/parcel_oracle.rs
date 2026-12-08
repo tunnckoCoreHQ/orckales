@@ -4,6 +4,9 @@ use orckales_core::{
 };
 use orckales_weak::parcel::{BASE, HEAVY, fee, signature};
 
+const OBSERVED_AND_COMPARED_BY_NO_LAW: &str = "signature";
+const NO_HEAVY_PARCEL: std::ops::Range<u64> = 0..HEAVY;
+
 struct ParcelFee;
 
 impl Oracle for ParcelFee {
@@ -16,7 +19,7 @@ impl Oracle for ParcelFee {
 
     fn driver(&self, grams: &u64, observe: &mut Observer) {
         observe.observe("fee", fee(*grams));
-        observe.observe("signature", signature(*grams));
+        observe.observe(OBSERVED_AND_COMPARED_BY_NO_LAW, signature(*grams));
     }
 
     fn check(&self, _grams: &u64, trace: &Trace, expected: &u64) -> Verdict {
@@ -35,7 +38,7 @@ oracle_property!(
         },
         owns: &["src/parcel.rs#fee", "src/parcel.rs#signature"],
         oracle: ParcelFee,
-        histories: Histories::generated(0..HEAVY)
+        histories: Histories::generated(NO_HEAVY_PARCEL)
             .fixed_seeds(&[1])
             .fixed("a letter", 20, &[]),
         work: None,

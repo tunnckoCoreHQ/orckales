@@ -4,6 +4,8 @@ use orckales_core::{
 };
 use orckales_weak::reference::width;
 
+const NO_WIDTH_BREAKS_NO_LAW: Verdict = Verdict::Pass;
+
 struct ReferenceWidth;
 
 impl Oracle for ReferenceWidth {
@@ -21,7 +23,7 @@ impl Oracle for ReferenceWidth {
     fn check(&self, _number: &u64, trace: &Trace, expected: &usize) -> Verdict {
         match trace.first("width") {
             Some(width) => differs("width", "width", width, expected),
-            None => Verdict::Pass,
+            None => NO_WIDTH_BREAKS_NO_LAW,
         }
     }
 }

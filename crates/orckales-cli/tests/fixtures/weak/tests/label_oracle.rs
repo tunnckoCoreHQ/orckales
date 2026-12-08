@@ -4,6 +4,8 @@ use orckales_core::{
 };
 use orckales_weak::label::label;
 
+const PREFIX_THAT_PRODUCTION_WRITES_IN_LOWER_CASE: &str = "PARCEL-";
+
 struct LabelText;
 
 impl Oracle for LabelText {
@@ -11,7 +13,7 @@ impl Oracle for LabelText {
     type Expected = String;
 
     fn model(&self, id: &u64, _trace: &Trace) -> String {
-        format!("PARCEL-{id}")
+        format!("{PREFIX_THAT_PRODUCTION_WRITES_IN_LOWER_CASE}{id}")
     }
 
     fn driver(&self, id: &u64, observe: &mut Observer) {

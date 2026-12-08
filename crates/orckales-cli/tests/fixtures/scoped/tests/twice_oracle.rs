@@ -15,7 +15,9 @@ impl Oracle for Twice {
     }
 
     fn driver(&self, number: &u64, observe: &mut Observer) {
-        observe.observe("twice", twice(steps(*number)));
+        let counted_by_code_this_oracle_does_not_own = steps(*number);
+
+        observe.observe("twice", twice(counted_by_code_this_oracle_does_not_own));
     }
 
     fn check(&self, _number: &u64, trace: &Trace, expected: &u64) -> Verdict {
