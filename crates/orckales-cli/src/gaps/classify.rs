@@ -140,13 +140,16 @@ pub fn classify(mutant: Mutant, ending: Ending, records: &[Record], baseline: &B
     let rejections: Vec<Rejection> = seen
         .iter()
         .filter_map(|seen| seen.mutant)
-        .filter(|unit| unit.outcome == Outcome::Violation)
-        .map(|unit| Rejection {
-            property: unit.property.clone(),
-            law: unit.law.clone().unwrap_or_default(),
-            unit: unit.unit.clone(),
-            route: unit.route,
-            history: unit.history.clone(),
+        .filter_map(|unit| {
+            let law = unit.outcome.law()?;
+
+            Some(Rejection {
+                property: unit.property.clone(),
+                law: law.to_string(),
+                unit: unit.unit.clone(),
+                route: unit.route,
+                history: unit.history.clone(),
+            })
         })
         .collect();
     let (class, message) = gap(&seen, &rejections, ending);
@@ -289,7 +292,6 @@ mod tests {
             unit: name.to_string(),
             route,
             outcome,
-            law: (outcome == Outcome::Violation).then(|| "slug text".to_string()),
             checkpoint: None,
             detail: None,
             history: None,
@@ -298,6 +300,12 @@ mod tests {
             work: 40,
             trace: "aa".to_string(),
             reach: BTreeMap::new(),
+        }
+    }
+
+    fn rejected_by_slug_text() -> Outcome {
+        Outcome::Violation {
+            law: "slug text".to_string(),
         }
     }
 
@@ -348,10 +356,7 @@ mod tests {
     fn a_law_verdict_in_a_unit_that_replays_kills() {
         let judged = class_of(
             Ending::Tested,
-            with(CAMPAIGN, |unit| {
-                unit.outcome = Outcome::Violation;
-                unit.law = Some("slug text".to_string());
-            }),
+            with(CAMPAIGN, |unit| unit.outcome = rejected_by_slug_text()),
         );
 
         assert_eq!(judged.class, Class::Killed);
@@ -366,10 +371,7 @@ mod tests {
     fn a_law_verdict_in_the_random_campaign_alone_is_a_gap() {
         let judged = class_of(
             Ending::Tested,
-            with(RANDOM, |unit| {
-                unit.outcome = Outcome::Violation;
-                unit.law = Some("slug text".to_string());
-            }),
+            with(RANDOM, |unit| unit.outcome = rejected_by_slug_text()),
         );
 
         assert_eq!(judged.class, Class::RandomOnlyKill);
@@ -390,8 +392,7 @@ mod tests {
 
         let mut killed = with(CAMPAIGN, crash);
         let fixed = killed.iter_mut().find(|unit| unit.unit == FIXED).unwrap();
-        fixed.outcome = Outcome::Violation;
-        fixed.law = Some("slug text".to_string());
+        fixed.outcome = rejected_by_slug_text();
         assert_eq!(class_of(Ending::Tested, killed).class, Class::Killed);
     }
 

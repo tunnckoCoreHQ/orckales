@@ -90,12 +90,14 @@ impl Route {
     }
 }
 
-/// How a unit ended. Only `Violation` is a law's verdict.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+/// How a unit ended. Only `Violation` is a law's verdict, so only it names a
+/// law. A record writes an outcome as its two fields `outcome` and `law`, and
+/// `law` is `null` unless the outcome is a violation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "OutcomeFields", try_from = "OutcomeFields")]
 pub enum Outcome {
     Pass,
-    Violation,
+    Violation { law: String },
     Driver,
     Model,
     Reach,
@@ -105,15 +107,77 @@ pub enum Outcome {
 
 impl Outcome {
     /// The outcome as a failure report names it.
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         match self {
             Outcome::Pass => "pass",
-            Outcome::Violation => "a law violation",
+            Outcome::Violation { .. } => "a law violation",
             Outcome::Driver => "a driver crash",
             Outcome::Model => "a model crash",
             Outcome::Reach => "a reach failure",
             Outcome::Calibration => "a calibration failure",
             Outcome::Framework => "a framework error",
+        }
+    }
+
+    /// The law that rejected, when the outcome is a violation.
+    pub fn law(&self) -> Option<&str> {
+        match self {
+            Outcome::Violation { law } => Some(law),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct OutcomeFields {
+    outcome: OutcomeTag,
+    law: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum OutcomeTag {
+    Pass,
+    Violation,
+    Driver,
+    Model,
+    Reach,
+    Calibration,
+    Framework,
+}
+
+impl From<Outcome> for OutcomeFields {
+    fn from(outcome: Outcome) -> Self {
+        let (outcome, law) = match outcome {
+            Outcome::Pass => (OutcomeTag::Pass, None),
+            Outcome::Violation { law } => (OutcomeTag::Violation, Some(law)),
+            Outcome::Driver => (OutcomeTag::Driver, None),
+            Outcome::Model => (OutcomeTag::Model, None),
+            Outcome::Reach => (OutcomeTag::Reach, None),
+            Outcome::Calibration => (OutcomeTag::Calibration, None),
+            Outcome::Framework => (OutcomeTag::Framework, None),
+        };
+
+        Self { outcome, law }
+    }
+}
+
+impl TryFrom<OutcomeFields> for Outcome {
+    type Error = String;
+
+    fn try_from(fields: OutcomeFields) -> Result<Self, String> {
+        match (fields.outcome, fields.law) {
+            (OutcomeTag::Violation, Some(law)) => Ok(Outcome::Violation { law }),
+            (OutcomeTag::Violation, None) => Err("a violation names no law".to_string()),
+            (_, Some(law)) => Err(format!(
+                "only a violation names a law, and this outcome names \"{law}\""
+            )),
+            (OutcomeTag::Pass, None) => Ok(Outcome::Pass),
+            (OutcomeTag::Driver, None) => Ok(Outcome::Driver),
+            (OutcomeTag::Model, None) => Ok(Outcome::Model),
+            (OutcomeTag::Reach, None) => Ok(Outcome::Reach),
+            (OutcomeTag::Calibration, None) => Ok(Outcome::Calibration),
+            (OutcomeTag::Framework, None) => Ok(Outcome::Framework),
         }
     }
 }
@@ -127,9 +191,8 @@ pub struct UnitRecord {
     pub package: String,
     pub unit: String,
     pub route: Route,
+    #[serde(flatten)]
     pub outcome: Outcome,
-    /// The law that rejected, when the outcome is a violation.
-    pub law: Option<String>,
     pub checkpoint: Option<String>,
     pub detail: Option<String>,
     /// The counterexample, as its `Debug` text.

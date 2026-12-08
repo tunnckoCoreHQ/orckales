@@ -277,9 +277,9 @@ fn report_failures(baseline: &Baseline, property: &PropertyRecord) {
 
     for unit in failing {
         under(format!("failing: {} | {}", property.id, unit.unit));
-        match &unit.law {
-            Some(law) => under(format!("law: {law}")),
-            None => under(format!("failure: {}", unit.outcome.name())),
+        match &unit.outcome {
+            Outcome::Violation { law } => under(format!("law: {law}")),
+            other => under(format!("failure: {}", other.name())),
         }
         if let Some(detail) = &unit.detail {
             under(format!("difference: {detail}"));

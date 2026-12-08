@@ -82,7 +82,7 @@ pub(crate) enum Kind {
 impl Kind {
     fn outcome(&self) -> Outcome {
         match self {
-            Kind::Law(_) => Outcome::Violation,
+            Kind::Law(law) => Outcome::Violation { law: law.clone() },
             Kind::Driver => Outcome::Driver,
             Kind::Model => Outcome::Model,
             Kind::Reach => Outcome::Reach,

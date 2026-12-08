@@ -3,7 +3,7 @@ use crate::evidence::{self, Outcome, PROTOCOL, PropertyRecord, Route, UnitRecord
 use crate::oracle::Oracle;
 
 use super::units::Unit;
-use super::{Failure, Kind, Site};
+use super::{Failure, Site};
 
 const RECORD_TEXT_LIMIT: usize = 1200;
 
@@ -41,10 +41,6 @@ pub(crate) fn unit_record<O: Oracle>(
         unit: unit.name.clone(),
         route: unit.route,
         outcome: failure.map_or(Outcome::Pass, |failure| failure.kind.outcome()),
-        law: failure.and_then(|failure| match &failure.kind {
-            Kind::Law(law) => Some(law.clone()),
-            _ => None,
-        }),
         checkpoint: failure.and_then(|failure| failure.checkpoint.clone()),
         detail: failure.map(|failure| shorten(&detail(failure))),
         history: failure

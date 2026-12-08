@@ -168,8 +168,7 @@ fn a_violation_shrinks_to_the_minimal_history_and_names_its_replay() {
     let units = units(&doubling(|x| if x >= 100 { x } else { x * 2 }), &settings());
 
     let fixed = unit(&units, "fixed seed 1");
-    assert_eq!(fixed.outcome, Outcome::Violation);
-    assert_eq!(fixed.law.as_deref(), Some("doubles"));
+    assert_eq!(fixed.outcome.law(), Some("doubles"));
     assert_eq!(fixed.checkpoint.as_deref(), Some("result"));
     assert_eq!(fixed.history.as_deref(), Some("100"));
     assert_eq!(
@@ -240,7 +239,7 @@ fn shrinking_keeps_the_law_that_failed_first() {
         .map(|seed| unit(&units, &format!("fixed seed {seed}")))
         .map(|unit| {
             (
-                unit.law.as_deref().unwrap(),
+                unit.outcome.law().unwrap(),
                 unit.history.as_deref().unwrap(),
             )
         })
@@ -441,8 +440,7 @@ fn a_crash_is_a_driver_failure_unless_a_law_rejects_the_cut_trace() {
     );
     let campaign = unit(&rejected, "fixed seed 1");
 
-    assert_eq!(campaign.outcome, Outcome::Violation);
-    assert_eq!(campaign.law.as_deref(), Some("doubles"));
+    assert_eq!(campaign.outcome.law(), Some("doubles"));
     assert_eq!(campaign.history.as_deref(), Some("100"));
 
     let property = Property {
@@ -594,6 +592,54 @@ fn a_baseline_line_that_is_not_a_record_is_an_error_that_names_the_line() {
     assert!(problem.starts_with("line 2 is not a record: "), "{problem}");
 }
 
+const PASS_OF_PROTOCOL_1: &str = r#"{"kind":"unit","property":"cart-total","package":"orckales-calls","unit":"fixed: no price","route":"fixed history","outcome":"pass","law":null,"checkpoint":null,"detail":null,"history":null,"replay":null,"histories":1,"work":1,"trace":"5f2014687b00cace","reach":{}}"#;
+const VIOLATION_OF_PROTOCOL_1: &str = r#"{"kind":"unit","property":"label-text","package":"orckales-weak","unit":"fixed: the first parcel","route":"fixed history","outcome":"violation","law":"label text","checkpoint":"label","detail":"the observed value differs from the owed value: observed \"parcel-1\", owed \"PARCEL-1\"","history":"1","replay":"cargo test -p orckales-weak -- --exact label_text","histories":1,"work":0,"trace":"763021be16fe9f07","reach":{}}"#;
+
+#[test]
+fn a_unit_record_keeps_the_fields_outcome_and_law_that_protocol_1_wrote() {
+    let cases = [
+        (PASS_OF_PROTOCOL_1, Outcome::Pass),
+        (
+            VIOLATION_OF_PROTOCOL_1,
+            Outcome::Violation {
+                law: "label text".to_string(),
+            },
+        ),
+    ];
+
+    for (line, outcome) in cases {
+        let records = evidence::baseline_records(line).unwrap();
+        let [Record::Unit(unit)] = records.as_slice() else {
+            panic!("the line is one unit record: {records:?}");
+        };
+
+        assert_eq!(unit.outcome, outcome);
+        assert_eq!(evidence::baseline_text(&records), line);
+    }
+}
+
+#[test]
+fn a_line_whose_outcome_and_law_disagree_is_not_a_record() {
+    let a_violation_with_no_law =
+        VIOLATION_OF_PROTOCOL_1.replace(r#""law":"label text""#, r#""law":null"#);
+    let a_violation_without_the_field =
+        VIOLATION_OF_PROTOCOL_1.replace(r#""law":"label text","#, "");
+    let a_pass_with_a_law = PASS_OF_PROTOCOL_1.replace(r#""law":null"#, r#""law":"label text""#);
+    let cases = [
+        (a_violation_with_no_law, "a violation names no law"),
+        (a_violation_without_the_field, "a violation names no law"),
+        (a_pass_with_a_law, "only a violation names a law"),
+    ];
+
+    for (line, reason) in cases {
+        let on_an_evidence_line = format!("{}{line}", evidence::MARKER);
+        assert_eq!(evidence::parse(&on_an_evidence_line), None, "{line}");
+
+        let problem = evidence::baseline_records(&line).unwrap_err();
+        assert!(problem.contains(reason), "{problem}");
+    }
+}
+
 #[test]
 fn a_mutant_run_with_a_damaged_baseline_is_refused() {
     let directory = tempfile::tempdir().unwrap();
@@ -679,11 +725,10 @@ fn a_mutant_that_only_does_more_work_fails_under_the_work_bound() {
     let slower = units(&property, &mutant_run);
     let campaign = unit(&slower, "fixed seed 1");
 
-    assert_eq!(campaign.outcome, Outcome::Violation);
-    assert_eq!(campaign.law.as_deref(), Some(WORK_BOUND));
+    assert_eq!(campaign.outcome.law(), Some(WORK_BOUND));
     assert_eq!(campaign.checkpoint.as_deref(), Some("work"));
     assert_eq!(
-        unit(&slower, "fixed: seven").law.as_deref(),
+        unit(&slower, "fixed: seven").outcome.law(),
         Some(WORK_BOUND)
     );
     assert_eq!(unit(&slower, "constructed: zero").outcome, Outcome::Pass);
@@ -834,8 +879,7 @@ fn a_call_sequence_shrinks_to_the_shortest_legal_failure() {
     let broken = units(&stack_order(true), &settings());
     let campaign = unit(&broken, "fixed seed 1");
 
-    assert_eq!(campaign.outcome, Outcome::Violation);
-    assert_eq!(campaign.law.as_deref(), Some("last in, first out"));
+    assert_eq!(campaign.outcome.law(), Some("last in, first out"));
 
     let history = campaign.history.as_deref().unwrap();
     assert_eq!(history.matches("Push").count(), 3, "{history}");
@@ -901,7 +945,10 @@ fn a_mutant_run_over_a_failing_call_sequence_reports_the_law() {
 
     for campaign in ["fixed seed 1", "random seed"] {
         let campaign = unit(&broken, campaign);
-        assert_eq!(campaign.outcome, Outcome::Violation, "{campaign:?}");
-        assert_eq!(campaign.law.as_deref(), Some("last in, first out"));
+        assert_eq!(
+            campaign.outcome.law(),
+            Some("last in, first out"),
+            "{campaign:?}"
+        );
     }
 }

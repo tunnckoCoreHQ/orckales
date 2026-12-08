@@ -66,7 +66,7 @@ cargo orckales gaps                              crates/orckales-cli/src/gaps/mo
 
 ### Evidence
 
-With `ORCKALES_EVIDENCE` set, `run` writes one `Record::Property` and one `Record::Unit` for each unit to stderr, each on a line that starts with `orckales-evidence: `. Each line is one write, so lines of parallel tests do not mix. libtest does not capture these writes, so they reach the log of a passing test too. A unit record holds the outcome, the law, the work count, and a hash of every trace.
+With `ORCKALES_EVIDENCE` set, `run` writes one `Record::Property` and one `Record::Unit` for each unit to stderr, each on a line that starts with `orckales-evidence: `. Each line is one write, so lines of parallel tests do not mix. libtest does not capture these writes, so they reach the log of a passing test too. A unit record holds the outcome, the work count, and a hash of every trace. Only a violation names a law: `Outcome::Violation` holds it, and a line whose fields `outcome` and `law` disagree is not a record.
 
 With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline work counts for the work bound, it skips the calibration and determinism units, and each campaign stops at its first failure. `evidence.rs` owns the baseline file: `baseline_text` writes it for the binary and `baseline_records` reads it for the library. A line that is not a record fails the unit `registration`, so a damaged file cannot turn the work bound off without a word.
 
@@ -139,3 +139,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-08: `cargo_mutants.rs` and `ownership.rs` in the gap check, one run for each owner, and the baseline file under `evidence.rs`
 - 2026-12-09: The runtime is the folder `run/`: `judge.rs` for one history, `units.rs` for the units, `report.rs` for the records and the failure report
 - 2026-12-09: The route `no history` of the units `registration` and `work bound`
+- 2026-12-09: `Outcome::Violation` holds the law of a unit record
