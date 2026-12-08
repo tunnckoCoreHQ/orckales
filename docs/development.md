@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Development
 
-> Last updated: 2026-12-08
+> Last updated: 2026-12-09
 
 This file covers the tools a contributor needs, the commands that CI runs, and how to make a release.
 
@@ -30,6 +30,13 @@ The gap check and its tests run on Unix only. They use process groups and signal
 | `cd crates/orckales-lints && cargo test` | The UI tests of the lints, on their nightly toolchain |
 | `cargo test -p orckales-cli --test lint -- --ignored` | `cargo orckales lint` rejects the weak fixture and accepts the workspace |
 
+`cargo publish --workspace --dry-run` builds `orckales-cli` against a packaged copy of `orckales-core`. cargo keeps that copy by name and version in two places: unpacked under `registry/src` of its home directory, and compiled under `target`. The version does not change between releases. So after a change to `orckales-core`, cargo builds against the old copy, and the dry run fails with items of `orckales-core` that it cannot find. CI removes both copies before the dry run. Do the same on a machine that ran the dry run before:
+
+```sh
+rm -rf "${CARGO_HOME:-$HOME/.cargo}"/registry/src/-*/orckales-*
+cargo clean --workspace
+```
+
 The weak fixture at `crates/orckales-cli/tests/fixtures/weak` has one weakness for each class of gap that `crates/orckales-cli/tests/gaps.rs` asserts. Its `label_text` property fails on purpose, so `cargo test` inside the fixture fails. The fixture at `crates/orckales-cli/tests/fixtures/outside` reads a file outside its own directory, so it does not build in the copy that cargo-mutants makes, and the gap check must end with an error there.
 
 A fixture names `orckales-core` by path in `[dependencies]` only. cargo-mutants 27 does not correct a relative path in `[dev-dependencies]` that leaves the package, and then no mutant builds.
@@ -52,3 +59,4 @@ To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` 
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: The reference documents are listed in `docs.rs`, and the test of `document.rs` checks the commands that a document names
+- 2026-12-09: What to remove before the publish dry run after a change to `orckales-core`
