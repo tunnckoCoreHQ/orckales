@@ -226,10 +226,19 @@ Histories::generated(sequences::<Calls>(1..40))
 | Item | Use |
 | --- | --- |
 | `sequences::<M>(size)` | The strategy of the legal sequences of `size` transitions. |
-| `Sequence::new(initial, transitions)` | A sequence written by hand, for a constructed or a fixed history. |
+| `Sequence::new(initial, transitions)` | A sequence written by hand, for a constructed or a fixed history. It owes the preconditions of `M`. |
 | `sequence.initial()` | The initial state. |
 | `sequence.transitions()` | The transitions, for the model. |
 | `sequence.steps()` | The transitions, for the driver. Each one counts as applied when the iterator yields it, so shrinking first drops the ones that never ran. |
+
+`Sequence::new` checks each transition against `M::preconditions`, in the state that the transitions before it lead to. It does not check the initial state. A sequence that breaks a precondition is not a legal history, and no part of the oracle gets it. Its `initial`, `transitions`, and `steps` panic. The runtime then fails the history with `a framework error`, which is no verdict of a law:
+
+```text
+failing: fixed: pop twice (fixed history)
+failure: a framework error
+difference: a sequence written by hand breaks a precondition of its history grammar: transition 3 of 3, Pop, is not legal in the state 0
+counterexample: Sequence { initial: 0, transitions: [Push(4), Pop, Pop] }
+```
 
 ## Observations
 

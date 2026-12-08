@@ -45,7 +45,7 @@ oracle_property!(name, property)
   ← panic with the law record and each failing unit
 ```
 
-For one history, the runtime opens the ambient window, calls `driver`, closes the window, then calls `model` and `check`. A driver panic cuts the trace. A law that rejects the cut trace is the failure. A cut trace that every law accepts is a driver crash.
+For one history, the runtime opens the ambient window, calls `driver`, closes the window, then calls `model` and `check`. A driver panic cuts the trace. A law that rejects the cut trace is the failure. A cut trace that every law accepts is a driver crash. A `Sequence` written by hand that breaks a precondition of its state machine refuses every read with a panic and leaves a note for the thread. `judge_with` in `run.rs` takes that note and fails the history with a framework error, whatever the driver and the check did.
 
 ### The gap check
 
@@ -120,3 +120,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: The reference documents have their own command, by ADR-0007
+- 2026-12-08: A hand-written `Sequence` that breaks a precondition fails its history as a framework error

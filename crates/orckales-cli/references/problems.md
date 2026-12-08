@@ -57,6 +57,8 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 
 **A failure says `the campaign stopped`.** The strategy rejected too many values, for example in a `prop_filter`. Build legal values directly, so that the strategy rejects none.
 
+**A failure says that a sequence written by hand breaks a precondition.** A `Sequence::new(..)` of a constructed or a fixed history holds a call that the `preconditions` of its `ReferenceStateMachine` forbid in that state. The `difference:` line names the transition and the state. Correct the sequence, or correct `preconditions` when the contract permits the call. This is setup, not a finding.
+
 **A failure says that `work` is declared, but no history counted any work.** Call `orckales_core::work::tick()` where production does the work that the bound limits. Work counts only on the thread that runs the driver, and the same holds for a state probe.
 
 **A passing test prints no `orckales:` lines.** The test runner hides the output of a passing test. Run `cargo test -p <package> -- --nocapture`.

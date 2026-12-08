@@ -415,7 +415,7 @@ Three facts about this grammar:
 
 - The name `ReferenceStateMachine` comes from proptest-state-machine. In Orckales it is the history grammar, not the model. Its state holds only what legality needs. The model of the oracle is a separate function.
 - Shrinking deletes calls from a sequence. The method `preconditions` keeps every shrunk sequence legal, so state there each rule that `transitions` relies on.
-- A sequence written by hand, `Sequence::new(0, vec![Call::Push(4), Call::Pop])`, is not checked against `preconditions`. Check its legality yourself.
+- A sequence written by hand, `Sequence::new(0, vec![Call::Push(4), Call::Pop])`, owes the same `preconditions`. When it breaks one, its history fails with a framework error that names the call, and neither the driver nor the model gets the sequence.
 
 Sequences are sequential. Orckales does not generate concurrent calls.
 

@@ -869,3 +869,39 @@ fn a_type_derives_serialize_through_the_export() {
         Verdict::Pass
     );
 }
+
+#[test]
+fn a_sequence_written_by_hand_owes_the_preconditions_of_its_grammar() {
+    let mut property = stack_order(false);
+    property.property.histories = Histories::generated(sequences::<StackCalls>(1..20))
+        .fixed_seeds(&[1])
+        .constructed("pop first", &[], |_| Sequence::new(0, vec![Call::Pop]))
+        .fixed(
+            "push then pop",
+            Sequence::new(0, vec![Call::Push(4), Call::Pop]),
+            &[],
+        )
+        .fixed(
+            "pop twice",
+            Sequence::new(0, vec![Call::Push(4), Call::Pop, Call::Pop]),
+            &[],
+        );
+
+    let units = units(&property, &settings());
+    let failed = failed(&units);
+
+    // The forbidden call reaches neither the driver nor the model, so no law
+    // judges it, and the legal history after it still passes.
+    let names: Vec<&str> = failed.iter().map(|unit| unit.unit.as_str()).collect();
+    assert_eq!(names, ["constructed: pop first", "fixed: pop twice"]);
+    assert!(failed.iter().all(|unit| unit.outcome == Outcome::Framework));
+    assert!(
+        failed[1]
+            .detail
+            .as_deref()
+            .unwrap()
+            .contains("transition 3 of 3, Pop, is not legal in the state 0"),
+        "{:?}",
+        failed[1].detail
+    );
+}

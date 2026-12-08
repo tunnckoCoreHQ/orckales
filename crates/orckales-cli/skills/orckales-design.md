@@ -189,7 +189,7 @@ If you cannot find a witness, look for a simpler representation before you add m
 
   // In the oracle: `type History = Sequence<Pushes>;`
   // In the property: `histories: Histories::generated(sequences::<Pushes>(1..20))`
-  // By hand, for a constructed or a fixed history:
+  // By hand, for a constructed or a fixed history, inside the preconditions:
   // `Sequence::new(Pushes { capacity: 1 }, vec![1, 2])`
   ```
 
