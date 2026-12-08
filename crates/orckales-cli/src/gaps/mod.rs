@@ -1,6 +1,8 @@
 mod baseline;
 mod campaign;
+mod cargo_mutants;
 mod classify;
+mod ownership;
 pub mod process;
 pub mod protocol;
 mod report;
@@ -15,7 +17,7 @@ use self::process::Signals;
 use self::protocol::{EXIT_ERROR, EXIT_GAPS, EXIT_REFUSED, Stop, exit, say};
 use self::workspace::Workspace;
 
-const DEFAULT_SEED: u64 = 0x6f72_636b;
+const DEFAULT_SEED: u64 = u32::from_be_bytes(*b"orck") as u64;
 
 const OUTPUT_FILES: [&str; 6] = [
     "results.json",
@@ -105,31 +107,6 @@ pub struct Run<'a> {
     pub signals: Signals,
 }
 
-impl Run<'_> {
-    pub fn cargo_mutants(&self) -> std::process::Command {
-        let mut command = self.workspace.cargo();
-        command
-            .args([
-                "mutants",
-                "-p",
-                &self.workspace.package,
-                "--colors=never",
-                "--no-config",
-            ])
-            .args(self.args.features());
-
-        if self.args.jobs.unwrap_or(1) <= 1 {
-            command.env("CARGO_TARGET_DIR", self.build());
-        }
-
-        command
-    }
-
-    pub fn build(&self) -> PathBuf {
-        self.out.join("build")
-    }
-}
-
 pub fn run(args: Args) -> ExitCode {
     let mut out = None;
 
@@ -154,12 +131,25 @@ pub fn run(args: Args) -> ExitCode {
     }
 }
 
-pub fn refuse(cause: &str, fix: &str) -> ExitCode {
+fn refuse(cause: &str, fix: &str) -> ExitCode {
     say("refused", cause);
     say("fix", fix);
     say("done", "refused");
 
     exit(EXIT_REFUSED)
+}
+
+pub fn refuse_arguments(error: &clap::Error) -> ExitCode {
+    let message = error.to_string();
+    let cause = message
+        .lines()
+        .next()
+        .unwrap_or("the arguments are not valid");
+
+    refuse(
+        cause.trim_start_matches("error: "),
+        "run `cargo orckales gaps --help`",
+    )
 }
 
 fn keep_error(out: Option<&Path>, message: &str, log: &str) -> Option<PathBuf> {
@@ -172,7 +162,7 @@ fn keep_error(out: Option<&Path>, message: &str, log: &str) -> Option<PathBuf> {
 fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
     let signals = Signals::listen()
         .map_err(|error| Stop::failed("cannot listen for signals", error.to_string()))?;
-    let workspace = Workspace::locate(args)?;
+    let workspace = Workspace::locate(args, &signals)?;
     let out = prepare_out(args, &workspace)?;
     *kept_out = Some(out.clone());
     let run = Run {
@@ -190,7 +180,7 @@ fn check(args: &Args, kept_out: &mut Option<PathBuf>) -> Result<usize, Stop> {
             run.out.display()
         ),
     );
-    require_cargo_mutants(&run.workspace)?;
+    cargo_mutants::require_installed(&run)?;
 
     let baseline = baseline::run(&run)?;
     run.signals.check()?;
@@ -277,20 +267,4 @@ fn prepare_out(args: &Args, workspace: &Workspace) -> Result<PathBuf, Stop> {
     }
 
     Ok(out)
-}
-
-fn require_cargo_mutants(workspace: &Workspace) -> Result<(), Stop> {
-    let found = workspace
-        .cargo()
-        .args(["mutants", "--version"])
-        .output()
-        .is_ok_and(|output| output.status.success());
-    if found {
-        return Ok(());
-    }
-
-    Err(Stop::refused(
-        "cargo-mutants is not installed",
-        "run `cargo install --locked cargo-mutants`",
-    ))
 }

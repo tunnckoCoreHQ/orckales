@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use orckales_core::evidence::{
-    self, BASELINE_ENV, EVIDENCE_ENV, Outcome, PROTOCOL, PropertyRecord, Record, Route, UnitRecord,
+    self, BASELINE_ENV, EVIDENCE_ENV, Outcome, PROTOCOL, PropertyRecord, Record, UnitRecord,
 };
 
 use super::Run;
@@ -29,8 +29,12 @@ impl Baseline {
         self.units.iter().filter(move |unit| {
             unit.property == property
                 && unit.outcome == Outcome::Pass
-                && unit.route != Route::Calibration
+                && unit.route.judges_mutants()
         })
+    }
+
+    pub fn judges(&self, property: &str) -> bool {
+        self.judging(property).next().is_some()
     }
 
     pub fn test(&self, owner: &str) -> Option<&str> {
@@ -59,7 +63,7 @@ pub fn run(run: &Run<'_>) -> Result<Baseline, Stop> {
     build(run, &log)?;
 
     let started = Instant::now();
-    let output = test(run, &log)?;
+    let output = test_output(run, &log)?;
     let seconds = started.elapsed().as_secs();
 
     let (properties, units) = records(run, &output)?;
@@ -86,8 +90,8 @@ fn build(run: &Run<'_>, log: &Path) -> Result<(), Stop> {
         .args(["test", "-p", package, "--tests", "--no-run"])
         .args(run.args.features());
 
-    let (status, _) = process::run(command, log, &run.signals)?;
-    if status.success() {
+    let built = process::run(command, log, &run.signals)?;
+    if built.status.success() {
         return Ok(());
     }
 
@@ -100,7 +104,7 @@ fn build(run: &Run<'_>, log: &Path) -> Result<(), Stop> {
     ))
 }
 
-fn test(run: &Run<'_>, log: &Path) -> Result<String, Stop> {
+fn test_output(run: &Run<'_>, log: &Path) -> Result<String, Stop> {
     let mut command = run.workspace.cargo();
     command
         .args(["test", "-p", &run.workspace.package, "--tests"])
@@ -110,9 +114,9 @@ fn test(run: &Run<'_>, log: &Path) -> Result<String, Stop> {
         .env("PROPTEST_RNG_SEED", run.args.seed.to_string())
         .env_remove(BASELINE_ENV);
 
-    let (_, output) = process::run(command, log, &run.signals)?;
+    let tests = process::run(command, log, &run.signals)?;
 
-    Ok(output)
+    Ok(tests.output)
 }
 
 fn records(run: &Run<'_>, output: &str) -> Result<(Vec<PropertyRecord>, Vec<UnitRecord>), Stop> {
@@ -176,15 +180,14 @@ fn records(run: &Run<'_>, output: &str) -> Result<(Vec<PropertyRecord>, Vec<Unit
 }
 
 fn save(path: &Path, properties: &[PropertyRecord], units: &[UnitRecord]) -> Result<(), Stop> {
-    let lines: Vec<String> = properties
+    let records: Vec<Record> = properties
         .iter()
         .cloned()
         .map(Record::Property)
         .chain(units.iter().cloned().map(Record::Unit))
-        .map(|record| evidence::json(&record))
         .collect();
 
-    std::fs::write(path, lines.join("\n")).map_err(|error| {
+    std::fs::write(path, evidence::baseline_text(&records)).map_err(|error| {
         Stop::failed(
             format!("cannot write {}", path.display()),
             error.to_string(),
@@ -267,8 +270,8 @@ fn report_failures(baseline: &Baseline, property: &PropertyRecord) {
             property.id
         ));
         under(format!(
-            "replay: cargo test -p {} -- --exact {}",
-            property.package, property.test
+            "replay: {}",
+            evidence::replay_command(&property.package, &property.test)
         ));
     }
 
@@ -276,7 +279,7 @@ fn report_failures(baseline: &Baseline, property: &PropertyRecord) {
         under(format!("failing: {} | {}", property.id, unit.unit));
         match &unit.law {
             Some(law) => under(format!("law: {law}")),
-            None => under(format!("failure: {}", outcome_name(unit.outcome))),
+            None => under(format!("failure: {}", unit.outcome.name())),
         }
         if let Some(detail) = &unit.detail {
             under(format!("difference: {detail}"));
@@ -287,17 +290,5 @@ fn report_failures(baseline: &Baseline, property: &PropertyRecord) {
         if let Some(replay) = &unit.replay {
             under(format!("replay: {replay}"));
         }
-    }
-}
-
-pub fn outcome_name(outcome: Outcome) -> &'static str {
-    match outcome {
-        Outcome::Pass => "pass",
-        Outcome::Violation => "a law violation",
-        Outcome::Driver => "a driver crash",
-        Outcome::Model => "a model crash",
-        Outcome::Reach => "a reach failure",
-        Outcome::Calibration => "a calibration failure",
-        Outcome::Framework => "a framework error",
     }
 }

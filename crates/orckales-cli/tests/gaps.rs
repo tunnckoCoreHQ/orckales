@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+const ENDED_BY_A_READER_THAT_IS_GONE: i32 = 128 + signal_hook::consts::SIGPIPE;
+
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
@@ -181,6 +183,29 @@ fn a_run_with_gaps_exits_with_0_unless_gaps_are_denied() {
 }
 
 #[test]
+fn a_source_is_the_same_file_however_its_path_is_written() {
+    let out = tempfile::tempdir().unwrap();
+
+    let output = gaps(&["--source", "./src/label.rs"], out.path());
+    let lines = lines(&output);
+
+    assert_eq!(output.status.code(), Some(0), "{}", lines.join("\n"));
+    assert_lines(
+        &lines,
+        &[
+            "orckales: blocked src/label.rs#label L",
+            "orckales: gap blocked L",
+        ],
+    );
+    assert!(
+        lines
+            .last()
+            .unwrap()
+            .starts_with("orckales: done completed, 2 gaps, report ")
+    );
+}
+
+#[test]
 fn a_package_that_does_not_exist_is_refused() {
     let out = tempfile::tempdir().unwrap();
 
@@ -333,22 +358,25 @@ fn a_reader_that_goes_away_stops_the_run_and_its_child_processes() {
     assert!(first.starts_with("orckales: config "), "{first}");
 
     let status = child.wait().unwrap();
-    assert_eq!(status.code(), Some(141));
+    assert_eq!(status.code(), Some(ENDED_BY_A_READER_THAT_IS_GONE));
 
-    let marker = out.path().to_string_lossy().to_string();
+    let out_directory = out.path().to_string_lossy().to_string();
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        let left: Vec<String> = std::fs::read_dir("/proc")
+        let children_left: Vec<String> = std::fs::read_dir("/proc")
             .unwrap()
             .filter_map(|entry| std::fs::read(entry.ok()?.path().join("cmdline")).ok())
             .map(|arguments| String::from_utf8_lossy(&arguments).replace('\0', " "))
-            .filter(|arguments| arguments.contains(&marker))
+            .filter(|arguments| arguments.contains(&out_directory))
             .collect();
-        if left.is_empty() {
+        if children_left.is_empty() {
             break;
         }
 
-        assert!(Instant::now() < deadline, "still running: {left:?}");
+        assert!(
+            Instant::now() < deadline,
+            "still running: {children_left:?}"
+        );
         std::thread::sleep(Duration::from_millis(200));
     }
 }
@@ -379,9 +407,9 @@ fn ownership_follows_calls_and_hidden_or_probe_only_code_is_named() {
         &[
             "orckales: note unowned src/money.rs#double L",
             "orckales: note 2 mutants of probe-only code are left out",
-            "orckales: excluded src/cart.rs#tax L17 ",
+            "orckales: excluded src/cart.rs#tax L16 ",
             "orckales: legend excluded: ",
-            "orckales: gap excluded L17 ",
+            "orckales: gap excluded L16 ",
         ],
     );
     assert!(
@@ -395,4 +423,26 @@ fn ownership_follows_calls_and_hidden_or_probe_only_code_is_named() {
 
     assert_eq!(results["counts"]["gaps"], 1);
     assert_eq!(output.status.code(), Some(1), "{}", lines.join("\n"));
+}
+
+#[test]
+fn a_mutants_toml_of_the_package_takes_no_mutant_out_of_the_check() {
+    let out = tempfile::tempdir().unwrap();
+    let config = fixture("calls").with_file_name(".cargo/mutants.toml");
+    assert_eq!(
+        std::fs::read_to_string(config).unwrap().trim(),
+        r#"exclude_globs = ["src/money.rs"]"#
+    );
+
+    let output = gaps_of("calls", &["--source", "src/money.rs"], out.path());
+    let lines = lines(&output);
+    let results: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.path().join("results.json")).unwrap())
+            .unwrap();
+
+    assert_eq!(output.status.code(), Some(0), "{}", lines.join("\n"));
+    assert_eq!(
+        mutant(&results, "replace round -> u64 with 0")["class"],
+        "killed"
+    );
 }

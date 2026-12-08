@@ -1,16 +1,18 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use orckales_core::evidence::PropertyRecord;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::Run;
 use super::baseline::Baseline;
+use super::cargo_mutants::{self, Listed};
+use super::ownership::{self, Ownership, Place};
 use super::protocol::{Stop, say};
-use super::source::{Position, Source};
-use super::workspace::Workspace;
+use super::source::Source;
 
 const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
 const HASH_PRIME: u64 = 0x0100_0000_01b3;
+const ID_OF_A_MUTANT: char = 'm';
+const ID_OF_HIDDEN_CODE: char = 'x';
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Mutant {
@@ -41,311 +43,150 @@ pub struct Subjects {
     pub probe_only: usize,
 }
 
-#[derive(Deserialize)]
-struct Listed {
-    name: String,
-    file: String,
-    function: Option<ListedFunction>,
-    span: Span,
-}
-
-#[derive(Deserialize)]
-struct ListedFunction {
-    function_name: String,
-}
-
-#[derive(Deserialize)]
-struct Span {
-    start: ListedPosition,
-    end: ListedPosition,
-}
-
-#[derive(Deserialize)]
-struct ListedPosition {
-    line: u32,
-    column: u32,
-}
-
-struct Owned<'a> {
-    property: &'a str,
-    file: &'a str,
-    path: Option<&'a str>,
-}
-
-struct Ownership<'a> {
-    entries: &'a [Owned<'a>],
+struct Checked<'a> {
+    files: &'a BTreeSet<String>,
     source: &'a Source,
-    reached: BTreeMap<&'a str, BTreeSet<usize>>,
-}
-
-impl<'a> Ownership<'a> {
-    fn new(entries: &'a [Owned<'a>], source: &'a Source) -> Self {
-        let mut seeds: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
-        for entry in entries {
-            let named = source
-                .functions
-                .iter()
-                .enumerate()
-                .filter(|(_, function)| function.file == entry.file)
-                .filter(|(_, function)| entry.path.is_none_or(|path| within(path, &function.path)))
-                .map(|(index, _)| index);
-            seeds.entry(entry.property).or_default().extend(named);
-        }
-
-        Self {
-            entries,
-            source,
-            reached: seeds
-                .into_iter()
-                .map(|(property, seeds)| (property, source.reached(&seeds)))
-                .collect(),
-        }
-    }
-
-    fn owners(&self, file: &str, line: u32, function: Option<&str>) -> BTreeSet<&'a str> {
-        let named = self
-            .entries
-            .iter()
-            .filter(|entry| entry.file == file)
-            .filter(|entry| match (entry.path, function) {
-                (None, _) => true,
-                (Some(path), Some(function)) => within(path, function),
-                (Some(_), None) => false,
-            })
-            .map(|entry| entry.property);
-        let reached = self
-            .reached
-            .iter()
-            .filter(|(_, functions)| {
-                functions.iter().any(|index| {
-                    let function = &self.source.functions[*index];
-
-                    function.file == file && function.lines.holds(line)
-                })
-            })
-            .map(|(property, _)| *property);
-
-        named.chain(reached).collect()
-    }
-
-    fn files(&self) -> BTreeSet<&'a str> {
-        let reached = self
-            .reached
-            .values()
-            .flatten()
-            .map(|index| self.source.functions[*index].file.as_str());
-
-        self.entries
-            .iter()
-            .map(|entry| entry.file)
-            .chain(reached)
-            .collect()
-    }
+    ownership: &'a Ownership<'a>,
 }
 
 pub fn collect(run: &Run<'_>, baseline: &Baseline) -> Result<Subjects, Stop> {
     let workspace = &run.workspace;
-    let owned = owned(&baseline.properties);
-    require_files(workspace, &owned)?;
+    let entries = ownership::entries(&baseline.properties, workspace)?;
 
-    let listed = list(run)?;
-    let entry_files: BTreeSet<&str> = owned.iter().map(|entry| entry.file).collect();
-    let source = Source::read(&workspace.root.join(&workspace.package_dir), &entry_files);
+    let listed = cargo_mutants::list(run)?;
+    let entry_files: BTreeSet<&str> = entries.iter().map(|entry| entry.file.as_str()).collect();
+    let source = Source::read(&workspace.package_root(), &entry_files);
     for (file, reason) in &source.unread {
         say(
             "note",
             format!("cannot read {file} as Rust source, so no call from it is followed: {reason}"),
         );
     }
-    let ownership = Ownership::new(&owned, &source);
+    let ownership = Ownership::new(&entries, &source);
 
-    let selected: BTreeSet<&str> = match run.args.sources.as_slice() {
-        [] => ownership.files(),
-        sources => sources.iter().map(String::as_str).collect(),
+    let files = checked_files(run, &ownership)?;
+    let checked = Checked {
+        files: &files,
+        source: &source,
+        ownership: &ownership,
     };
-    require_sources(workspace, &selected)?;
+    let in_the_package = listed.iter().filter_map(|listed| {
+        let file = workspace.in_package(&listed.file_in_workspace)?;
 
-    let mut subjects = Subjects::default();
-    for listed in &listed {
-        let Some(file) = workspace.in_package(&listed.file) else {
-            continue;
-        };
-        if !selected.contains(file) {
-            continue;
-        }
-        let span = &listed.span;
-        let from = Position {
-            line: span.start.line,
-            column: span.start.column,
-        };
-        let to = Position {
-            line: span.end.line,
-            column: span.end.column,
-        };
-        if source.in_probe(file, from, to) {
-            subjects.probe_only += 1;
-            continue;
-        }
+        Some((listed, file))
+    });
+    let subjects = checked.sort(in_the_package, |owner| baseline.judges(owner));
 
-        let mutant = mutant(listed, file, &ownership);
-        if mutant.owners.is_empty() {
-            subjects.unowned.push(mutant);
-        } else if mutant
-            .owners
-            .iter()
-            .any(|owner| baseline.judging(owner).next().is_some())
-        {
-            subjects.judged.push(mutant);
-        } else {
-            subjects.blocked.push(mutant);
-        }
-    }
-    subjects.excluded = excluded(&source, &ownership, &selected);
-
-    note_idle_entries(&owned, &selected, &subjects);
+    checked.note_paths_without_a_mutant(&subjects);
 
     Ok(subjects)
 }
 
-fn owned(properties: &[PropertyRecord]) -> Vec<Owned<'_>> {
-    properties
-        .iter()
-        .flat_map(|property| {
-            property.owns.iter().map(|entry| {
-                let (file, path) = match entry.split_once('#') {
-                    Some((file, path)) => (file, Some(path)),
-                    None => (entry.as_str(), None),
-                };
+fn checked_files(run: &Run<'_>, ownership: &Ownership<'_>) -> Result<BTreeSet<String>, Stop> {
+    if run.args.sources.is_empty() {
+        return Ok(ownership.files().into_iter().map(str::to_string).collect());
+    }
 
-                Owned {
-                    property: &property.id,
-                    file,
-                    path,
-                }
-            })
-        })
+    run.args
+        .sources
+        .iter()
+        .map(|written| run.workspace.require_file(written, "--source names"))
         .collect()
 }
 
-fn require_files(workspace: &Workspace, owned: &[Owned<'_>]) -> Result<(), Stop> {
-    let package = workspace.root.join(&workspace.package_dir);
-
-    match owned
-        .iter()
-        .find(|entry| !package.join(entry.file).is_file())
-    {
-        None => Ok(()),
-        Some(entry) => Err(Stop::refused(
-            format!(
-                "property \"{}\" owns {}, which is not a file of package {}",
-                entry.property, entry.file, workspace.package
-            ),
-            "write the path relative to the package, such as src/lib.rs",
-        )),
-    }
-}
-
-fn require_sources(workspace: &Workspace, selected: &BTreeSet<&str>) -> Result<(), Stop> {
-    let package = workspace.root.join(&workspace.package_dir);
-
-    match selected.iter().find(|file| !package.join(file).is_file()) {
-        None => Ok(()),
-        Some(file) => Err(Stop::refused(
-            format!(
-                "--source names {file}, which is not a file of package {}",
-                workspace.package
-            ),
-            "write the path relative to the package, such as src/lib.rs",
-        )),
-    }
-}
-
-fn list(run: &Run<'_>) -> Result<Vec<Listed>, Stop> {
-    let output = run
-        .cargo_mutants()
-        .args(["--list", "--json"])
-        .output()
-        .map_err(|error| Stop::failed("cannot start cargo-mutants", error.to_string()))?;
-    run.signals.check()?;
-    if !output.status.success() {
-        return Err(Stop::failed(
-            "cargo-mutants cannot list the mutants",
-            String::from_utf8_lossy(&output.stderr),
-        ));
-    }
-
-    serde_json::from_slice(&output.stdout).map_err(|error| {
-        Stop::failed(
-            "cannot read the mutant list of cargo-mutants",
-            error.to_string(),
-        )
-    })
-}
-
-fn mutant(listed: &Listed, file: &str, ownership: &Ownership<'_>) -> Mutant {
-    let function = listed
-        .function
-        .as_ref()
-        .map(|function| plain_path(&function.function_name));
-    let owners = ownership.owners(file, listed.span.start.line, function.as_deref());
-
-    Mutant {
-        id: id('m', &listed.name),
-        name: listed.name.clone(),
-        file: file.to_string(),
-        line: listed.span.start.line,
-        function,
-        change: change(&listed.name),
-        owners: owners.into_iter().map(str::to_string).collect(),
-    }
-}
-
-fn excluded(source: &Source, ownership: &Ownership<'_>, selected: &BTreeSet<&str>) -> Vec<Mutant> {
-    source
-        .skips
-        .iter()
-        .filter(|skip| selected.contains(skip.file.as_str()))
-        .filter_map(|skip| {
-            let hidden: Vec<_> = source
-                .functions
-                .iter()
-                .filter(|function| {
-                    function.file == skip.file && function.lines.overlaps(skip.hides)
-                })
-                .collect();
-            let owners: BTreeSet<&str> = hidden
-                .iter()
-                .flat_map(|function| {
-                    ownership.owners(&function.file, function.lines.first, Some(&function.path))
-                })
-                .collect();
-            if owners.is_empty() {
-                return None;
+impl Checked<'_> {
+    fn sort<'l>(
+        &self,
+        listed: impl Iterator<Item = (&'l Listed, &'l str)>,
+        judges: impl Fn(&str) -> bool,
+    ) -> Subjects {
+        let mut subjects = Subjects::default();
+        for (listed, file) in listed {
+            if !self.files.contains(file) {
+                continue;
+            }
+            if self.source.in_probe(file, listed.from, listed.to) {
+                subjects.probe_only += 1;
+                continue;
             }
 
-            let name = format!("{}:{}: mutants::skip", skip.file, skip.line);
-            let function = match hidden.as_slice() {
-                [function] => Some(function.path.clone()),
-                _ => None,
-            };
+            let mutant = self.mutant(listed, file);
+            if mutant.owners.is_empty() {
+                subjects.unowned.push(mutant);
+            } else if mutant.owners.iter().any(|owner| judges(owner)) {
+                subjects.judged.push(mutant);
+            } else {
+                subjects.blocked.push(mutant);
+            }
+        }
+        subjects.excluded = self.hidden_code();
 
-            Some(Mutant {
-                id: id('x', &name),
-                name,
-                file: skip.file.clone(),
-                line: skip.line,
-                function,
-                change: "`mutants::skip` hides this code from the check".to_string(),
-                owners: owners.into_iter().map(str::to_string).collect(),
+        subjects
+    }
+
+    fn mutant(&self, listed: &Listed, file: &str) -> Mutant {
+        let owners = self.ownership.owners(&Place {
+            file,
+            line: listed.from.line,
+            function: listed.function.as_deref(),
+        });
+
+        Mutant {
+            id: id(ID_OF_A_MUTANT, &listed.name),
+            name: listed.name.clone(),
+            file: file.to_string(),
+            line: listed.from.line,
+            function: listed.function.clone(),
+            change: listed.change().to_string(),
+            owners: owners.into_iter().map(str::to_string).collect(),
+        }
+    }
+
+    fn hidden_code(&self) -> Vec<Mutant> {
+        self.source
+            .skips
+            .iter()
+            .filter(|skip| self.files.contains(&skip.file))
+            .filter_map(|skip| {
+                let hidden = self.ownership.hidden_by(skip)?;
+                let name = format!("{}:{}: mutants::skip", skip.file, skip.line);
+
+                Some(Mutant {
+                    id: id(ID_OF_HIDDEN_CODE, &name),
+                    name,
+                    file: skip.file.clone(),
+                    line: skip.line,
+                    function: hidden.function.map(str::to_string),
+                    change: "`mutants::skip` hides this code from the check".to_string(),
+                    owners: hidden.owners.into_iter().map(str::to_string).collect(),
+                })
             })
-        })
-        .collect()
-}
+            .collect()
+    }
 
-fn change(name: &str) -> String {
-    match name.split_once(": ") {
-        Some((_, change)) => change.to_string(),
-        None => name.to_string(),
+    fn note_paths_without_a_mutant(&self, subjects: &Subjects) {
+        let places: Vec<Place<'_>> = subjects
+            .judged
+            .iter()
+            .chain(&subjects.blocked)
+            .map(|mutant| Place {
+                file: &mutant.file,
+                line: mutant.line,
+                function: mutant.function.as_deref(),
+            })
+            .collect();
+
+        for entry in self.ownership.paths_that_name_none_of(&places, self.files) {
+            say(
+                "note",
+                format!(
+                    "property \"{}\" owns {}#{}, and no mutant is in a function of that path",
+                    entry.property,
+                    entry.file,
+                    entry.path.unwrap_or_default()
+                ),
+            );
+        }
     }
 }
 
@@ -357,115 +198,137 @@ fn id(kind: char, name: &str) -> String {
     format!("{kind}{:08x}", hash >> 32)
 }
 
-pub fn plain_path(function_name: &str) -> String {
-    let implemented = function_name.strip_prefix("<impl ").and_then(|rest| {
-        let end = closing_angle(rest)?;
-        let (header, tail) = rest.split_at(end);
-        let subject = header.rsplit(" for ").next().unwrap_or(header);
-
-        Some(format!("{subject}{}", &tail[1..]))
-    });
-    let path = implemented.as_deref().unwrap_or(function_name);
-
-    let mut plain = String::new();
-    let mut depth = 0usize;
-    for character in path.chars() {
-        match character {
-            '<' => depth += 1,
-            '>' => depth = depth.saturating_sub(1),
-            _ if depth == 0 => plain.push(character),
-            _ => {}
-        }
-    }
-
-    plain
-}
-
-fn closing_angle(text: &str) -> Option<usize> {
-    let mut depth = 1usize;
-    for (index, character) in text.char_indices() {
-        match character {
-            '<' => depth += 1,
-            '>' => depth -= 1,
-            _ => {}
-        }
-        if depth == 0 {
-            return Some(index);
-        }
-    }
-
-    None
-}
-
-pub fn within(path: &str, function: &str) -> bool {
-    let path: Vec<&str> = path.split("::").collect();
-    let function: Vec<&str> = function.split("::").collect();
-
-    function
-        .windows(path.len())
-        .any(|window| window == path.as_slice())
-}
-
-fn note_idle_entries(owned: &[Owned<'_>], selected: &BTreeSet<&str>, subjects: &Subjects) {
-    let mutants = || subjects.judged.iter().chain(&subjects.blocked);
-
-    for entry in owned.iter().filter(|entry| selected.contains(entry.file)) {
-        let Some(path) = entry.path else {
-            continue;
-        };
-        let used = mutants().any(|mutant| {
-            mutant.file == entry.file
-                && mutant
-                    .function
-                    .as_deref()
-                    .is_some_and(|function| within(path, function))
-        });
-        if !used {
-            say(
-                "note",
-                format!(
-                    "property \"{}\" owns {}#{path}, and no mutant is in a function of that path",
-                    entry.property, entry.file
-                ),
-            );
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::ownership::Entry;
+    use super::super::source::Position;
     use super::*;
 
-    #[test]
-    fn a_function_path_drops_generics_and_trait_impl_headers() {
-        assert_eq!(plain_path("is_slug"), "is_slug");
-        assert_eq!(plain_path("Memo<K, V>::get"), "Memo::get");
-        assert_eq!(plain_path("<impl Display for Slug<T>>::fmt"), "Slug::fmt");
-        assert_eq!(plain_path("<impl Memo<K, V>>::touch"), "Memo::touch");
+    const PARCEL: &str = "\
+use orckales_core::work;
+
+pub fn fee(grams: u64) -> u64 {
+    work::add(grams + 1);
+    grams * 2
+}
+
+pub fn cents(euros: u64) -> u64 {
+    euros * 100
+}
+
+#[mutants::skip]
+pub fn label(id: u64) -> String {
+    id.to_string()
+}
+";
+
+    fn listed(function: &str, line: u32, columns: (u32, u32), change: &str) -> Listed {
+        Listed {
+            name: format!("src/parcel.rs:{line}:{}: {change}", columns.0),
+            file_in_workspace: "parcel/src/parcel.rs".to_string(),
+            function: Some(function.to_string()),
+            from: Position {
+                line,
+                column: columns.0,
+            },
+            to: Position {
+                line,
+                column: columns.1,
+            },
+        }
+    }
+
+    fn sorted(files: &[&str], judging: &[&str]) -> Subjects {
+        let source = Source::of([("src/parcel.rs".to_string(), PARCEL.to_string())]);
+        let entries = [
+            Entry {
+                property: "parcel-fee",
+                file: "src/parcel.rs".to_string(),
+                path: Some("fee"),
+            },
+            Entry {
+                property: "parcel-label",
+                file: "src/parcel.rs".to_string(),
+                path: Some("label"),
+            },
+        ];
+        let ownership = Ownership::new(&entries, &source);
+        let files: BTreeSet<String> = files.iter().map(|file| file.to_string()).collect();
+        let checked = Checked {
+            files: &files,
+            source: &source,
+            ownership: &ownership,
+        };
+        let listed = [
+            listed("fee", 5, (5, 14), "replace * with + in fee"),
+            listed("fee", 4, (21, 22), "replace + with - in fee"),
+            listed("cents", 9, (5, 16), "replace * with + in cents"),
+        ];
+
+        checked.sort(
+            listed.iter().map(|listed| (listed, "src/parcel.rs")),
+            |owner| judging.contains(&owner),
+        )
+    }
+
+    fn changes(mutants: &[Mutant]) -> Vec<&str> {
+        mutants
+            .iter()
+            .map(|mutant| mutant.change.as_str())
+            .collect()
     }
 
     #[test]
-    fn an_owns_path_matches_whole_segments_in_order() {
-        assert!(within("Memo", "Memo::get"));
-        assert!(within("get", "Memo::get"));
-        assert!(within("Memo::get", "Memo::get"));
-        assert!(within("cache::Memo", "cache::Memo::get"));
-
-        assert!(!within("Mem", "Memo::get"));
-        assert!(!within("get::Memo", "Memo::get"));
-        assert!(!within("Memo::forget", "Memo::get"));
-    }
-
-    #[test]
-    fn a_mutant_id_and_change_come_from_its_name() {
+    fn a_mutant_id_comes_from_its_name() {
         let name = "src/slug.rs:23:9: replace is_slug -> bool with true";
 
-        assert_eq!(change(name), "replace is_slug -> bool with true");
-        assert_eq!(id('m', name), id('m', name));
+        assert_eq!(id(ID_OF_A_MUTANT, name), id(ID_OF_A_MUTANT, name));
         assert_ne!(
-            id('m', name),
-            id('m', "src/slug.rs:23:9: replace is_slug -> bool with false")
+            id(ID_OF_A_MUTANT, name),
+            id(
+                ID_OF_A_MUTANT,
+                "src/slug.rs:23:9: replace is_slug -> bool with false"
+            )
         );
-        assert_eq!(id('m', name).len(), 9);
+        assert_ne!(id(ID_OF_A_MUTANT, name), id(ID_OF_HIDDEN_CODE, name));
+        assert_eq!(id(ID_OF_A_MUTANT, name).len(), 9);
+    }
+
+    #[test]
+    fn each_mutant_of_a_checked_file_goes_to_one_list() {
+        let subjects = sorted(&["src/parcel.rs"], &["parcel-fee"]);
+
+        assert_eq!(changes(&subjects.judged), ["replace * with + in fee"]);
+        assert_eq!(subjects.judged[0].owners, ["parcel-fee"]);
+        assert_eq!(subjects.judged[0].place(), "src/parcel.rs#fee");
+        assert_eq!(changes(&subjects.unowned), ["replace * with + in cents"]);
+        assert_eq!(subjects.probe_only, 1);
+        assert!(subjects.blocked.is_empty());
+
+        let [hidden] = subjects.excluded.as_slice() else {
+            panic!("one attribute hides owned code");
+        };
+        assert_eq!(hidden.owners, ["parcel-label"]);
+        assert_eq!(hidden.place(), "src/parcel.rs#label");
+        assert_eq!(hidden.line, 12);
+        assert!(hidden.id.starts_with(ID_OF_HIDDEN_CODE));
+    }
+
+    #[test]
+    fn a_mutant_whose_owners_judge_nothing_is_blocked() {
+        let subjects = sorted(&["src/parcel.rs"], &[]);
+
+        assert!(subjects.judged.is_empty());
+        assert_eq!(changes(&subjects.blocked), ["replace * with + in fee"]);
+    }
+
+    #[test]
+    fn a_file_that_is_not_checked_gives_no_mutant() {
+        let subjects = sorted(&["src/other.rs"], &["parcel-fee"]);
+
+        assert!(subjects.judged.is_empty());
+        assert!(subjects.unowned.is_empty());
+        assert!(subjects.excluded.is_empty());
+        assert_eq!(subjects.probe_only, 0);
     }
 }

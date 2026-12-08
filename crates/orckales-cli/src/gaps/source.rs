@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use quote::ToTokens;
+use serde::Deserialize;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
@@ -35,7 +36,7 @@ impl Lines {
 }
 
 /// A line and a column, both counted from 1, as cargo-mutants counts them.
-#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Deserialize)]
 pub struct Position {
     pub line: u32,
     pub column: u32,
@@ -86,11 +87,16 @@ impl Source {
         let mut files: BTreeSet<String> = more.iter().map(|file| file.to_string()).collect();
         collect_files(package, Path::new("src"), &mut files);
 
+        Self::of(files.into_iter().filter_map(|file| {
+            let text = std::fs::read_to_string(package.join(&file)).ok()?;
+
+            Some((file, text))
+        }))
+    }
+
+    pub fn of(texts: impl IntoIterator<Item = (String, String)>) -> Self {
         let mut source = Self::default();
-        for file in files {
-            let Ok(text) = std::fs::read_to_string(package.join(&file)) else {
-                continue;
-            };
+        for (file, text) in texts {
             match syn::parse_file(&text) {
                 Ok(parsed) => Reader::new(&file, &mut source).visit_file(&parsed),
                 Err(error) => source.unread.push((file, error.to_string())),
@@ -472,8 +478,10 @@ impl<'ast> Visit<'ast> for Reader<'_> {
     }
 
     fn visit_attribute(&mut self, attribute: &'ast syn::Attribute) {
-        if is_skip(attribute) && !self.open.is_empty() {
-            self.note_skip(attribute, Lines::of(attribute.span()));
+        let inside_a_function = !self.open.is_empty();
+        if is_skip(attribute) && inside_a_function {
+            let its_own_lines = Lines::of(attribute.span());
+            self.note_skip(attribute, its_own_lines);
         }
     }
 
@@ -521,11 +529,12 @@ mod tests {
     use super::*;
 
     fn read(files: &[(&str, &str)]) -> Source {
-        let mut source = Source::default();
-        for (file, text) in files {
-            let parsed = syn::parse_file(text).expect("the sample is Rust");
-            Reader::new(file, &mut source).visit_file(&parsed);
-        }
+        let source = Source::of(
+            files
+                .iter()
+                .map(|(file, text)| (file.to_string(), text.to_string())),
+        );
+        assert_eq!(source.unread, [], "the sample is Rust");
 
         source
     }

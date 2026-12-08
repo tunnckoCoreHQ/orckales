@@ -555,16 +555,82 @@ fn an_enumerated_source_must_enter_every_declared_state() {
     assert_eq!(unit(&entered, "enumerated").histories, 4);
 }
 
-fn baseline_file<O: Oracle>(directory: &tempfile::TempDir, property: &Calibrated<O>) -> PathBuf {
-    let mut lines = Vec::new();
+fn records<O: Oracle>(property: &Calibrated<O>) -> Vec<Record> {
+    let mut records = Vec::new();
     execute(property, &SITE, &settings(), &mut |record| {
-        lines.push(evidence::json(&record))
+        records.push(record)
     });
 
+    records
+}
+
+fn baseline_file<O: Oracle>(directory: &tempfile::TempDir, property: &Calibrated<O>) -> PathBuf {
     let path = directory.path().join("baseline.jsonl");
-    std::fs::write(&path, lines.join("\n")).unwrap();
+    std::fs::write(&path, evidence::baseline_text(&records(property))).unwrap();
 
     path
+}
+
+#[test]
+fn a_baseline_file_gives_back_its_records() {
+    let records = records(&doubling(|x| x * 2));
+
+    let text = evidence::baseline_text(&records);
+
+    assert_eq!(text.lines().count(), records.len());
+    assert!(!text.contains(evidence::MARKER));
+    assert_eq!(evidence::baseline_records(&text), Ok(records));
+    assert_eq!(evidence::baseline_records(""), Ok(Vec::new()));
+}
+
+#[test]
+fn a_baseline_line_that_is_not_a_record_is_an_error_that_names_the_line() {
+    let records = records(&doubling(|x| x * 2));
+    let damaged = format!("{}\nnot a record", evidence::baseline_text(&records[..1]));
+
+    let problem = evidence::baseline_records(&damaged).unwrap_err();
+
+    assert!(problem.starts_with("line 2 is not a record: "), "{problem}");
+}
+
+#[test]
+fn a_mutant_run_with_a_damaged_baseline_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut property = doubling(|x| x * 2);
+    property.property.work = Some(1.5);
+    let baseline = baseline_file(&directory, &property);
+    let damaged = format!("{}\n{{", std::fs::read_to_string(&baseline).unwrap());
+    std::fs::write(&baseline, damaged).unwrap();
+    let mutant_run = Settings {
+        seed: Some(11),
+        evidence: true,
+        baseline: Some(baseline),
+    };
+
+    let units = units(&property, &mutant_run);
+
+    let [refusal] = units.as_slice() else {
+        panic!("one unit refuses the run: {units:?}");
+    };
+    assert_eq!(refusal.unit, "registration");
+    assert_eq!(refusal.outcome, Outcome::Framework);
+    let detail = refusal.detail.as_deref().unwrap();
+    assert!(detail.contains("cannot read the baseline"), "{detail}");
+    assert!(detail.contains("is not a record"), "{detail}");
+}
+
+#[test]
+fn an_owns_entry_is_a_file_and_an_optional_path_in_it() {
+    assert_eq!(evidence::owns_entry("src/slug.rs"), ("src/slug.rs", None));
+    assert_eq!(
+        evidence::owns_entry("src/memo.rs#Memo::get"),
+        ("src/memo.rs", Some("Memo::get"))
+    );
+    assert_eq!(
+        evidence::owns_entry("src/a.rs#b#c"),
+        ("src/a.rs", Some("b#c"))
+    );
+    assert_eq!(evidence::owns_entry("src/a.rs#"), ("src/a.rs", Some("")));
 }
 
 #[test]

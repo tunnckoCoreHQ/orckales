@@ -54,8 +54,10 @@ cargo orckales gaps                              crates/orckales-cli/src/gaps/mo
   → Workspace::locate      cargo metadata        workspace.rs
   → baseline::run          cargo test --tests, ORCKALES_EVIDENCE=1, PROPTEST_RNG_SEED=<seed>
       ← evidence lines on stderr → baseline.jsonl
-  → subjects::collect      cargo mutants --list --json, matched with `owns`
-  → campaign::run          one `cargo mutants` for each set of owners: --re <its mutants> -- --exact <its tests>
+  → subjects::collect      cargo mutants --list --json                       cargo_mutants.rs
+                           the functions and calls of the package           source.rs
+                           the owners of each mutant: by `owns`, by call     ownership.rs
+  → campaign::run          one `cargo mutants` for each owner that judges: --re <its mutants> -- --exact <its test>
                            with ORCKALES_BASELINE=<baseline.jsonl>
       ← mutants/<n>/mutants.out/outcomes.json and one log for each mutant, read as they appear
   → classify               one class for each mutant
@@ -66,7 +68,7 @@ cargo orckales gaps                              crates/orckales-cli/src/gaps/mo
 
 With `ORCKALES_EVIDENCE` set, `run` writes one `Record::Property` and one `Record::Unit` for each unit to stderr, each on a line that starts with `orckales-evidence: `. Each line is one write, so lines of parallel tests do not mix. libtest does not capture these writes, so they reach the log of a passing test too. A unit record holds the outcome, the law, the work count, and a hash of every trace.
 
-With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline work counts for the work bound, it skips the calibration and determinism units, and each campaign stops at its first failure.
+With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline work counts for the work bound, it skips the calibration and determinism units, and each campaign stops at its first failure. `evidence.rs` owns the baseline file: `baseline_text` writes it for the binary and `baseline_records` reads it for the library. A line that is not a record fails the unit `registration`, so a damaged file cannot turn the work bound off without a word.
 
 ## Key Abstractions
 
@@ -91,6 +93,13 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - **Used by**: the failure report and the gap check.
 - **Why it matters**: the gap check compares each unit of a mutant run with the unit of the same name in the baseline.
 
+### `Ownership`
+
+- **What**: which properties answer for a place in the source. A property answers for the functions that its `owns` entries name, and for every function that those reach through calls.
+- **Where**: `crates/orckales-cli/src/gaps/ownership.rs`
+- **Used by**: `subjects.rs`, for each mutant and for each `mutants::skip` attribute.
+- **Why it matters**: a mutant with no owner is not judged, and a mutant with two owners waits for the run of each.
+
 ### `Class`
 
 - **What**: what the gap check concludes about one mutant.
@@ -104,7 +113,7 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 | --- | --- | --- |
 | proptest | Strategies, the runner, shrinking, regression files | `crates/orckales-core/src/run.rs`, `histories.rs` |
 | proptest-state-machine | Legal call sequences and their shrinking | `crates/orckales-core/src/sequence.rs` |
-| cargo-mutants | The mutants, their builds, and their test runs | `crates/orckales-cli/src/gaps/subjects.rs`, `campaign.rs` |
+| cargo-mutants | The mutants, their builds, and their test runs | `crates/orckales-cli/src/gaps/cargo_mutants.rs` |
 | dylint | Loading and running the lint library | `crates/orckales-cli/src/lint.rs`, `crates/orckales-lints/` |
 
 ## Architectural Decisions
@@ -120,3 +129,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: The reference documents have their own command, by ADR-0007
+- 2026-12-08: `cargo_mutants.rs` and `ownership.rs` in the gap check, one run for each owner, and the baseline file under `evidence.rs`

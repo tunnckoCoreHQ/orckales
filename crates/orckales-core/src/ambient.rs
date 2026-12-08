@@ -12,6 +12,10 @@ thread_local! {
 }
 
 /// Deterministic work counts for the work bound: a count, never a time.
+///
+/// A count reaches the history that runs on the same thread. It does nothing
+/// when no history runs, and nothing on a thread that the driver did not
+/// start the history on.
 pub mod work {
     /// Counts one unit of work in the running history.
     pub fn tick() {
@@ -30,6 +34,9 @@ pub mod work {
 
 /// Reports where production decides whether it enters the declared state
 /// `state`. The running history enters the state when `entered` is true.
+///
+/// A report reaches the history that runs on the same thread. It does
+/// nothing when no history runs, and nothing on another thread.
 pub fn probe(state: &str, entered: bool) {
     if !entered {
         return;

@@ -1,7 +1,8 @@
 use orckales_core::evidence::{Outcome, Record, Route, UnitRecord};
 use serde::Serialize;
 
-use super::baseline::{Baseline, outcome_name};
+use super::baseline::Baseline;
+use super::cargo_mutants::Ending;
 use super::subjects::Mutant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -64,24 +65,7 @@ impl Judged {
     pub fn first_law(&self) -> Option<&Rejection> {
         self.rejections
             .iter()
-            .find(|rejection| rejection.route != Route::RandomSeed)
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum Ending {
-    Tested,
-    Timeout,
-    Unviable,
-}
-
-impl Ending {
-    pub fn with(self, other: Ending) -> Ending {
-        match (self, other) {
-            (Ending::Unviable, _) | (_, Ending::Unviable) => Ending::Unviable,
-            (Ending::Timeout, _) | (_, Ending::Timeout) => Ending::Timeout,
-            (Ending::Tested, Ending::Tested) => Ending::Tested,
-        }
+            .find(|rejection| rejection.route.replays())
     }
 }
 
@@ -176,10 +160,7 @@ pub fn classify(mutant: Mutant, ending: Ending, records: &[Record], baseline: &B
 }
 
 fn gap(seen: &[Seen<'_>], rejections: &[Rejection], ending: Ending) -> (Class, Option<String>) {
-    if rejections
-        .iter()
-        .any(|rejection| rejection.route != Route::RandomSeed)
-    {
+    if rejections.iter().any(|rejection| rejection.route.replays()) {
         return (Class::Killed, None);
     }
     if let Some(rejection) = rejections.first() {
@@ -225,7 +206,7 @@ fn gap(seen: &[Seen<'_>], rejections: &[Rejection], ending: Ending) -> (Class, O
             "The check `{}` of `{}` failed with {} ({}), and it judges no behavior: state the law that decides the outcome of this input, and let it reject the change.",
             unit.unit,
             unit.property,
-            outcome_name(unit.outcome),
+            unit.outcome.name(),
             unit.detail.as_deref().unwrap_or("no message")
         );
         return (Class::FrameworkError, Some(message));

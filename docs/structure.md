@@ -42,10 +42,14 @@ orckales/
 │   │   │       ├── process.rs      # Child processes, process groups, signals
 │   │   │       ├── workspace.rs    # The package under check, from `cargo metadata`
 │   │   │       ├── baseline.rs     # The tests with no mutant active
-│   │   │       ├── subjects.rs     # The mutants and the properties that own them
-│   │   │       ├── campaign.rs     # One run of cargo-mutants, read as it goes
+│   │   │       ├── cargo_mutants.rs # cargo-mutants: its commands, its files, its exit codes
+│   │   │       ├── source.rs       # The functions, calls, probe calls, and skip attributes of the package
+│   │   │       ├── ownership.rs    # Which properties answer for a place in the source
+│   │   │       ├── subjects.rs     # The mutants of the checked files, sorted by who judges them
+│   │   │       ├── campaign.rs     # One run of cargo-mutants for each owner, read as it goes
 │   │   │       ├── classify.rs     # The class of each mutant
 │   │   │       └── report.rs       # `results.json`, `summary.md`, the last lines
+│   │   ├── clippy.toml             # No `println!` or `print!` in the crate
 │   │   ├── skills/                 # The agent skills, built into the binary
 │   │   ├── references/             # The reference documents, built into the binary
 │   │   └── tests/
@@ -55,6 +59,8 @@ orckales/
 │   │       ├── lint.rs             # `lint` through the real binary (ignored by default)
 │   │       └── fixtures/
 │   │           ├── weak/           # A crate whose oracles are weak on purpose
+│   │           ├── scoped/         # Two properties that reach the same function
+│   │           ├── calls/          # Ownership through calls, probe-only code, a skip attribute
 │   │           └── outside/        # A crate that does not build in a copy, with `greeting.txt`
 │   └── orckales-lints/             # The dylint library, outside the workspace
 │       ├── rust-toolchain.toml     # The nightly toolchain of the lints
@@ -71,9 +77,11 @@ orckales/
 | File | Role |
 | --- | --- |
 | `crates/orckales-core/src/run.rs` | Runs a property: the units, their order, shrinking, calibration, determinism, the work bound |
-| `crates/orckales-core/src/evidence.rs` | The contract between the library and the binary: `Record`, `PROTOCOL`, `MARKER` |
+| `crates/orckales-core/src/evidence.rs` | The contract between the library and the binary: `Record`, `PROTOCOL`, `MARKER`, the baseline file, and the rules of a route and of an `owns` entry |
 | `crates/orckales-cli/src/gaps/mod.rs` | The order of a gap check and its exit codes |
 | `crates/orckales-cli/src/gaps/classify.rs` | Which class a mutant gets, and the message of each gap |
+| `crates/orckales-cli/src/gaps/ownership.rs` | Which properties answer for a mutant, by `owns` entry and by call |
+| `crates/orckales-cli/src/gaps/cargo_mutants.rs` | Everything the gap check asks of cargo-mutants and reads from it |
 | `crates/orckales-cli/src/skill.rs` | The list of skills in the binary |
 | `crates/orckales-cli/src/docs.rs` | The list of reference documents in the binary |
 | `crates/orckales-cli/references/glossary.md` | The terms. The root `GLOSSARY.md` links to it |
@@ -87,10 +95,14 @@ orckales/
 - `orckales-cli` depends on `orckales-core` with the `evidence` feature only. It reads records, and it never runs an oracle.
 - `orckales-lints` depends on neither. It finds oracle files by their text.
 - `examples/demo` and the fixtures under `crates/orckales-cli/tests/fixtures` depend on `orckales-core` by path. The production code of the demo uses it with `default-features = false`.
-- In `orckales-cli/src/gaps`, only `protocol.rs` prints output lines, and only `process.rs` starts long child processes.
-- Every command of `orckales-cli` names its exit codes with the constants of `gaps/protocol.rs`. `skill.rs` and `docs.rs` print through `document.rs`, which ends the command with the exit code 141 when the reader of the output is gone.
+- In `orckales-cli/src/gaps`, only `protocol.rs` prints output lines, and only `process.rs` starts child processes. A child that ends at once goes through `process::output`, so an interrupt is the reason a run stops, and never the failure of the child that the interrupt ended.
+- Only `gaps/cargo_mutants.rs` knows the flags, the files, and the exit codes of cargo-mutants. `campaign.rs` decides which mutants each owner tests and when a mutant has every result.
+- Only `gaps/ownership.rs` decides which properties answer for a place in the source. `subjects.rs` asks it, and `source.rs` gives it the functions and their calls.
+- A file of the package has one name in the gap check, relative to the package. `Workspace::file` in `gaps/workspace.rs` gives it for each `owns` entry and each `--source`, however the path is written.
+- Every command of `orckales-cli` names its exit codes with the constants of `gaps/protocol.rs`. `skill.rs` and `docs.rs` print through `document.rs`, which ends the command with the exit code 141 when the reader of the output is gone. `crates/orckales-cli/clippy.toml` makes clippy refuse `println!` and `print!` in the crate, because both panic when that reader is gone.
 
 ## Changes Log
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: `docs.rs` and `document.rs` for the `docs` command, and one set of exit code names
+- 2026-12-08: `cargo_mutants.rs` and `ownership.rs` in the gap check, `source.rs` and the fixtures `scoped` and `calls` in the tree, `clippy.toml` of `orckales-cli`

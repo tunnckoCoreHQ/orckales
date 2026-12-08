@@ -160,7 +160,10 @@ fn a_reader_that_is_gone_ends_the_command_without_a_panic() {
         .output()
         .expect("the binary runs");
 
-    assert_eq!(output.status.code(), Some(141));
+    assert_eq!(
+        output.status.code(),
+        Some(128 + signal_hook::consts::SIGPIPE)
+    );
     assert_eq!(stderr(&output), "");
 }
 

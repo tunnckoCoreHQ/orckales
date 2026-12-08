@@ -19,7 +19,7 @@ It needs `cargo-mutants` on the path: `cargo install --locked cargo-mutants`. It
 | --- | --- | --- |
 | `--manifest-path <PATH>` | The `Cargo.toml` of the package or of its workspace. | The current directory. |
 | `-p`, `--package <NAME>` | The package to check. | The package of the current directory, or the only package. |
-| `--source <FILE>` | A production file to check, relative to the package. Repeat it for more files. | Every file that a property owns. |
+| `--source <FILE>` | A production file to check, relative to the package. `src/slug.rs`, `./src/slug.rs`, and the absolute path of that file name the same file. Repeat it for more files. | Every file that a property owns. |
 | `--property <ID>` | A property to check with, by id. Repeat it for more properties. | Every property. |
 | `-F`, `--features <FEATURES>` | The features of the package to build with, separated by commas. | The default features. |
 | `--all-features` | Build with every feature of the package. | Off. |

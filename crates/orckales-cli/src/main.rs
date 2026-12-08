@@ -33,7 +33,8 @@ enum Command {
 fn main() -> ExitCode {
     let command = match Cargo::try_parse() {
         Ok(Cargo::Orckales(command)) => command,
-        Err(error) => return usage(error),
+        Err(error) if rejects_arguments_of_gaps(&error) => return gaps::refuse_arguments(&error),
+        Err(error) => error.exit(),
     };
 
     match command {
@@ -44,22 +45,11 @@ fn main() -> ExitCode {
     }
 }
 
-fn usage(error: clap::Error) -> ExitCode {
+fn rejects_arguments_of_gaps(error: &clap::Error) -> bool {
     let for_gaps = std::env::args()
         .nth(2)
         .is_some_and(|command| command == "gaps");
-    if !for_gaps || !error.use_stderr() {
-        error.exit();
-    }
+    let is_help_or_version = !error.use_stderr();
 
-    let message = error.to_string();
-    let cause = message
-        .lines()
-        .next()
-        .unwrap_or("the arguments are not valid");
-
-    gaps::refuse(
-        cause.trim_start_matches("error: "),
-        "run `cargo orckales gaps --help`",
-    )
+    for_gaps && !is_help_or_version
 }

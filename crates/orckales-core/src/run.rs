@@ -27,6 +27,8 @@ const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
 const HASH_PRIME: u64 = 0x0100_0000_01b3;
 const RECORD_TEXT_LIMIT: usize = 1200;
 const DETERMINISM_SAMPLES: u64 = 3;
+const PASSES_UNSEEN_WHICH_ENDS_THE_SHRINKING: Result<(), TestCaseError> = Ok(());
+const NOT_THE_FAILURE_BEING_SHRUNK: Result<(), TestCaseError> = Ok(());
 
 /// Where a property is declared. `oracle_property!` fills it in.
 pub struct Site {
@@ -109,11 +111,7 @@ impl Kind {
     fn label(&self) -> String {
         match self {
             Kind::Law(law) => format!("law \"{law}\""),
-            Kind::Driver => "a driver crash".to_string(),
-            Kind::Model => "a model crash".to_string(),
-            Kind::Reach => "a reach failure".to_string(),
-            Kind::Calibration => "a calibration failure".to_string(),
-            Kind::Framework => "a framework error".to_string(),
+            other => other.outcome().name().to_string(),
         }
     }
 }
@@ -150,6 +148,12 @@ struct Judgment {
     entered: BTreeSet<String>,
     failure: Option<Failure>,
     crash: Option<String>,
+}
+
+impl Judgment {
+    fn first_not_entered<'a>(&self, enters: &'a [String]) -> Option<&'a String> {
+        enters.iter().find(|state| !self.entered.contains(*state))
+    }
 }
 
 pub(crate) struct Stats {
@@ -193,6 +197,17 @@ pub(crate) struct Unit {
 }
 
 impl Unit {
+    fn of(
+        name: impl Into<String>,
+        route: Route,
+        run: impl FnOnce(&mut Stats) -> Result<(), Failure>,
+    ) -> Self {
+        let mut stats = Stats::new();
+        let failure = run(&mut stats).err();
+
+        Self::new(name, route, stats, failure)
+    }
+
     fn new(name: impl Into<String>, route: Route, stats: Stats, failure: Option<Failure>) -> Self {
         Self {
             name: name.into(),
@@ -232,11 +247,12 @@ pub(crate) fn execute<O: Oracle>(
     }
 
     let mutant = settings.baseline.is_some();
+    let plain_test_run = !mutant && !settings.evidence;
     let runner = Runner {
         property,
         site,
         mutant,
-        persist: !mutant && !settings.evidence,
+        keeps_regressions_file: plain_test_run,
     };
     match &property.histories.source {
         Source::Generated(generated) => {
@@ -340,7 +356,7 @@ struct Runner<'a, O: Oracle> {
     property: &'a Calibrated<O>,
     site: &'a Site,
     mutant: bool,
-    persist: bool,
+    keeps_regressions_file: bool,
 }
 
 impl<O: Oracle> Runner<'_, O> {
@@ -351,7 +367,7 @@ impl<O: Oracle> Runner<'_, O> {
         };
 
         let persistence: Option<Box<dyn FailurePersistence>> =
-            if route == Route::RandomSeed && self.persist {
+            if route == Route::RandomSeed && self.keeps_regressions_file {
                 Some(Box::new(FileFailurePersistence::WithSource(
                     "proptest-regressions",
                 )))
@@ -371,8 +387,9 @@ impl<O: Oracle> Runner<'_, O> {
         let stats = RefCell::new(Stats::new());
         let kept: RefCell<Option<Failure>> = RefCell::new(None);
         let result = TestRunner::new(config).run(&generated.strategy, |history| {
-            if self.mutant && kept.borrow().is_some() {
-                return Ok(());
+            let mutant_run_has_its_failure = self.mutant && kept.borrow().is_some();
+            if mutant_run_has_its_failure {
+                return PASSES_UNSEEN_WHICH_ENDS_THE_SHRINKING;
             }
 
             let judgment = self.judge(&history);
@@ -382,8 +399,9 @@ impl<O: Oracle> Runner<'_, O> {
             };
 
             let mut kept = kept.borrow_mut();
-            if kept.as_ref().is_some_and(|kept| kept.kind != failure.kind) {
-                return Ok(());
+            let fails_in_another_way = kept.as_ref().is_some_and(|kept| kept.kind != failure.kind);
+            if fails_in_another_way {
+                return NOT_THE_FAILURE_BEING_SHRUNK;
             }
 
             let reason = failure.difference.clone();
@@ -415,116 +433,77 @@ impl<O: Oracle> Runner<'_, O> {
         generated: &Generated<O::History>,
         constructed: &Constructed<O::History>,
     ) -> Unit {
-        let mut stats = Stats::new();
-        let failure = (0..generated.bases).find_map(|base| {
-            self.run_constructed(generated, constructed, base, &mut stats)
-                .err()
-        });
+        let name = format!("constructed: {}", constructed.name);
 
-        Unit::new(
-            format!("constructed: {}", constructed.name),
-            Route::FixedHistory,
-            stats,
-            failure,
-        )
-    }
+        Unit::of(name, Route::FixedHistory, |stats| {
+            for base in 0..generated.bases {
+                let history = self.build(generated, constructed, base)?;
+                let judgment = self.pass(&history, stats)?;
 
-    fn run_constructed(
-        &self,
-        generated: &Generated<O::History>,
-        constructed: &Constructed<O::History>,
-        base: usize,
-        stats: &mut Stats,
-    ) -> Result<(), Failure> {
-        let history = self.build(generated, constructed, base)?;
-        let judgment = self.pass(&history, stats)?;
+                if let Some(state) = judgment.first_not_entered(&constructed.enters) {
+                    return Err(Failure::new(
+                        Kind::Reach,
+                        format!(
+                            "the constructed history \"{}\" did not enter \"{state}\" on base {base}",
+                            constructed.name
+                        ),
+                    )
+                    .on(&history));
+                }
+            }
 
-        match constructed
-            .enters
-            .iter()
-            .find(|state| !judgment.entered.contains(*state))
-        {
-            None => Ok(()),
-            Some(state) => Err(Failure::new(
-                Kind::Reach,
-                format!(
-                    "the constructed history \"{}\" did not enter \"{state}\" on base {base}",
-                    constructed.name
-                ),
-            )
-            .on(&history)),
-        }
+            Ok(())
+        })
     }
 
     fn fixed(&self, fixed: &Fixed<O::History>) -> Unit {
-        let mut stats = Stats::new();
-        let failure = self.run_fixed(fixed, &mut stats).err();
+        let name = format!("fixed: {}", fixed.name);
 
-        Unit::new(
-            format!("fixed: {}", fixed.name),
-            Route::FixedHistory,
-            stats,
-            failure,
-        )
-    }
+        Unit::of(name, Route::FixedHistory, |stats| {
+            let judgment = self.pass(&fixed.history, stats)?;
 
-    fn run_fixed(&self, fixed: &Fixed<O::History>, stats: &mut Stats) -> Result<(), Failure> {
-        let judgment = self.pass(&fixed.history, stats)?;
-
-        match fixed
-            .enters
-            .iter()
-            .find(|state| !judgment.entered.contains(*state))
-        {
-            None => Ok(()),
-            Some(state) => Err(Failure::new(
-                Kind::Reach,
-                format!(
-                    "the fixed history \"{}\" did not enter \"{state}\"",
-                    fixed.name
-                ),
-            )
-            .on(&fixed.history)),
-        }
+            match judgment.first_not_entered(&fixed.enters) {
+                None => Ok(()),
+                Some(state) => Err(Failure::new(
+                    Kind::Reach,
+                    format!(
+                        "the fixed history \"{}\" did not enter \"{state}\"",
+                        fixed.name
+                    ),
+                )
+                .on(&fixed.history)),
+            }
+        })
     }
 
     fn enumerated(&self, histories: &[O::History]) -> Unit {
-        let mut stats = Stats::new();
-        let failure = self.run_enumerated(histories, &mut stats).err();
+        Unit::of("enumerated", Route::Case, |stats| {
+            for history in histories {
+                self.pass(history, stats)?;
+            }
 
-        Unit::new("enumerated", Route::Case, stats, failure)
-    }
-
-    fn run_enumerated(&self, histories: &[O::History], stats: &mut Stats) -> Result<(), Failure> {
-        for history in histories {
-            self.pass(history, stats)?;
-        }
-
-        match self
-            .property
-            .histories
-            .states
-            .iter()
-            .find(|state| !stats.reach.contains_key(*state))
-        {
-            None => Ok(()),
-            Some(state) => Err(Failure::new(
-                Kind::Reach,
-                format!("no enumerated history entered the declared state \"{state}\""),
-            )),
-        }
+            match self
+                .property
+                .histories
+                .states
+                .iter()
+                .find(|state| !stats.reach.contains_key(*state))
+            {
+                None => Ok(()),
+                Some(state) => Err(Failure::new(
+                    Kind::Reach,
+                    format!("no enumerated history entered the declared state \"{state}\""),
+                )),
+            }
+        })
     }
 
     fn calibration(&self, calibration: &Calibration<O>) -> Unit {
-        let mut stats = Stats::new();
-        let failure = self.calibrate(calibration, &mut stats).err();
+        let name = format!("calibration: {}", calibration.name);
 
-        Unit::new(
-            format!("calibration: {}", calibration.name),
-            Route::Calibration,
-            stats,
-            failure,
-        )
+        Unit::of(name, Route::Calibration, |stats| {
+            self.calibrate(calibration, stats)
+        })
     }
 
     fn calibrate(&self, calibration: &Calibration<O>, stats: &mut Stats) -> Result<(), Failure> {
@@ -608,38 +587,33 @@ impl<O: Oracle> Runner<'_, O> {
     }
 
     fn determinism(&self) -> Unit {
-        let mut stats = Stats::new();
-        let failure = self.run_determinism(&mut stats).err();
+        Unit::of("determinism", Route::Calibration, |stats| {
+            for history in self.determinism_subjects()? {
+                let first = self.judge(&history);
+                let second = self.judge(&history);
+                stats.record(&first);
 
-        Unit::new("determinism", Route::Calibration, stats, failure)
-    }
-
-    fn run_determinism(&self, stats: &mut Stats) -> Result<(), Failure> {
-        for history in self.determinism_subjects()? {
-            let first = self.judge(&history);
-            let second = self.judge(&history);
-            stats.record(&first);
-
-            if first.trace != second.trace {
-                return Err(Failure::new(
-                    Kind::Framework,
-                    "the same history gave two different traces; a failure of this property would not replay",
-                )
-                .on(&history));
+                if first.trace != second.trace {
+                    return Err(Failure::new(
+                        Kind::Framework,
+                        "the same history gave two different traces; a failure of this property would not replay",
+                    )
+                    .on(&history));
+                }
+                if first.work != second.work {
+                    return Err(Failure::new(
+                        Kind::Framework,
+                        format!(
+                            "the same history counted {} and then {} units of work",
+                            first.work, second.work
+                        ),
+                    )
+                    .on(&history));
+                }
             }
-            if first.work != second.work {
-                return Err(Failure::new(
-                    Kind::Framework,
-                    format!(
-                        "the same history counted {} and then {} units of work",
-                        first.work, second.work
-                    ),
-                )
-                .on(&history));
-            }
-        }
 
-        Ok(())
+            Ok(())
+        })
     }
 
     fn determinism_subjects(&self) -> Result<Vec<O::History>, Failure> {
@@ -866,9 +840,11 @@ fn baseline_work<O: Oracle>(
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("cannot read the baseline {}: {error}", path.display()))?;
 
-    let work = text
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Record>(line).ok())
+    let records = evidence::baseline_records(&text)
+        .map_err(|problem| format!("cannot read the baseline {}: {problem}", path.display()))?;
+
+    let work = records
+        .into_iter()
         .filter_map(|record| match record {
             Record::Unit(unit) if unit.property == property.id && unit.package == site.package => {
                 Some((unit.unit, unit.work))
@@ -946,11 +922,7 @@ fn shorten(text: &str) -> String {
 }
 
 fn replay(site: &Site, unit: &Unit) -> String {
-    let test = format!(
-        "cargo test -p {} -- --exact {}",
-        site.package,
-        site.test_name()
-    );
+    let test = evidence::replay_command(site.package, &site.test_name());
 
     match (unit.route, unit.seed) {
         (Route::RandomSeed, Some(seed)) => format!("PROPTEST_RNG_SEED={seed} {test}"),

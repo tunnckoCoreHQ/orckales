@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -154,10 +154,25 @@ impl Drop for Running {
     }
 }
 
-pub fn run(command: Command, log: &Path, signals: &Signals) -> Result<(ExitStatus, String), Stop> {
+pub struct Completed {
+    pub status: ExitStatus,
+    pub output: String,
+}
+
+pub fn run(command: Command, log: &Path, signals: &Signals) -> Result<Completed, Stop> {
     let status = Running::start(command, log)?.wait(signals)?;
 
-    Ok((status, read(log)?))
+    Ok(Completed {
+        status,
+        output: read(log)?,
+    })
+}
+
+pub fn output(mut command: Command, signals: &Signals) -> Result<std::io::Result<Output>, Stop> {
+    let output = command.output();
+    signals.check()?;
+
+    Ok(output)
 }
 
 pub fn read(log: &Path) -> Result<String, Stop> {

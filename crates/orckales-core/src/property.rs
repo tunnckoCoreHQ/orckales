@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::calibration::{Calibrated, HistoryRef};
+use crate::evidence;
 use crate::histories::{Histories, Source};
 use crate::oracle::Oracle;
 
@@ -187,10 +188,7 @@ impl<O: Oracle> Calibrated<O> {
 }
 
 fn owns_entry_is_valid(entry: &str) -> bool {
-    let (file, function) = match entry.split_once('#') {
-        Some((file, function)) => (file, Some(function)),
-        None => (entry, None),
-    };
+    let (file, function) = evidence::owns_entry(entry);
 
     file.ends_with(".rs") && function != Some("")
 }

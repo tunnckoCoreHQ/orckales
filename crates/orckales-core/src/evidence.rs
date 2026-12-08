@@ -69,6 +69,18 @@ impl Route {
             Route::Calibration => "calibration",
         }
     }
+
+    /// Whether a failure on this route repeats on every run. Only a random
+    /// seed gives other histories on the next run.
+    pub fn replays(self) -> bool {
+        self != Route::RandomSeed
+    }
+
+    /// Whether a unit on this route also runs under a mutant. A unit on the
+    /// calibration route checks the oracle, on the unmodified code only.
+    pub fn judges_mutants(self) -> bool {
+        self != Route::Calibration
+    }
 }
 
 /// How a unit ended. Only `Violation` is a law's verdict.
@@ -82,6 +94,21 @@ pub enum Outcome {
     Reach,
     Calibration,
     Framework,
+}
+
+impl Outcome {
+    /// The outcome as a failure report names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Outcome::Pass => "pass",
+            Outcome::Violation => "a law violation",
+            Outcome::Driver => "a driver crash",
+            Outcome::Model => "a model crash",
+            Outcome::Reach => "a reach failure",
+            Outcome::Calibration => "a calibration failure",
+            Outcome::Framework => "a framework error",
+        }
+    }
 }
 
 /// One unit of a property: a campaign, a constructed or a fixed history, the
@@ -117,8 +144,7 @@ pub fn read(text: &str) -> Vec<Record> {
     text.lines().filter_map(parse).collect()
 }
 
-/// The JSON of `record`, which is one line.
-pub fn json(record: &Record) -> String {
+pub(crate) fn json(record: &Record) -> String {
     serde_json::to_string(record).expect("a record is data")
 }
 
@@ -127,4 +153,38 @@ pub fn json(record: &Record) -> String {
 pub fn write(record: &Record) {
     let line = format!("\n{MARKER}{}\n", json(record));
     let _ = std::io::stderr().lock().write_all(line.as_bytes());
+}
+
+/// The text of the file that [`BASELINE_ENV`] names: each record as one line
+/// of JSON, without [`MARKER`].
+pub fn baseline_text(records: &[Record]) -> String {
+    records.iter().map(json).collect::<Vec<_>>().join("\n")
+}
+
+/// Every record of a baseline file. A line that is not a record is an error
+/// that names the line, because a mutant run that drops a record applies no
+/// work bound to its unit.
+pub fn baseline_records(text: &str) -> Result<Vec<Record>, String> {
+    text.lines()
+        .enumerate()
+        .map(|(index, line)| {
+            serde_json::from_str(line)
+                .map_err(|error| format!("line {} is not a record: {error}", index + 1))
+        })
+        .collect()
+}
+
+/// The command that runs the test `test` of `package` alone, as a `replay:`
+/// line names it.
+pub fn replay_command(package: &str, test: &str) -> String {
+    format!("cargo test -p {package} -- --exact {test}")
+}
+
+/// The file of an `owns` entry and the path in that file after `#`, when
+/// the entry has one: `src/memo.rs#Memo::get` is `src/memo.rs` and `Memo::get`.
+pub fn owns_entry(entry: &str) -> (&str, Option<&str>) {
+    match entry.split_once('#') {
+        Some((file, path)) => (file, Some(path)),
+        None => (entry, None),
+    }
 }
