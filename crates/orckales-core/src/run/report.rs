@@ -49,7 +49,7 @@ pub(crate) fn unit_record<O: Oracle>(
         replay: failure.map(|_| replay(site, unit)),
         histories: unit.stats.histories,
         work: unit.stats.work,
-        trace: format!("{:016x}", unit.stats.hash),
+        trace: format!("{:016x}", unit.stats.hash.finish()),
         reach: unit.stats.reach.clone(),
     }
 }

@@ -82,7 +82,7 @@ orckales/
 | --- | --- |
 | `crates/orckales-core/src/run/units.rs` | Runs a property: the units, their order, shrinking, calibration, determinism, the work bound |
 | `crates/orckales-core/src/run/judge.rs` | Judges one history, and decides which failure it gets when more than one applies |
-| `crates/orckales-core/src/evidence.rs` | The contract between the library and the binary: `Record`, `PROTOCOL`, `MARKER`, the baseline file, the rules of a route and of an `owns` entry, the outcome of a unit with the law of a violation, the name of an outcome in a report, and the replay command |
+| `crates/orckales-core/src/evidence.rs` | The contract between the library and the binary: `Record`, `PROTOCOL`, `MARKER`, the baseline file, the rules of a route and of an `owns` entry, the outcome of a unit with the law of a violation, the name of an outcome in a report, the replay command, and `Fnv1a`, the hash that a trace hash and an id of the gap check come from |
 | `crates/orckales-cli/src/gaps/mod.rs` | The order of a gap check and its exit codes |
 | `crates/orckales-cli/src/gaps/classify.rs` | Which class a mutant gets, and the message of each gap |
 | `crates/orckales-cli/src/gaps/ownership.rs` | Which properties answer for a mutant, by `owns` entry and by call |
@@ -116,3 +116,4 @@ orckales/
 - 2026-12-09: The runtime is the folder `run/`, with one file for each of its three jobs
 - 2026-12-09: `HistoryRef::select` is the one lookup of the history that a `HistoryRef` names
 - 2026-12-09: `evidence.rs` owns the rule that only a violation names a law
+- 2026-12-09: `evidence.rs` owns `Fnv1a`, the one hash of the trace hashes and of the ids of the gap check

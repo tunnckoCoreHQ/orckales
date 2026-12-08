@@ -11,7 +11,7 @@ use proptest::test_runner::{
 };
 
 use crate::calibration::{Calibrated, Calibration, HistoryRef, Selected, Wrong};
-use crate::evidence::{self, Record, Route, WORK_BOUND};
+use crate::evidence::{self, Fnv1a, Record, Route, WORK_BOUND};
 use crate::histories::{Constructed, Fixed, Generated, Source};
 use crate::oracle::Oracle;
 use crate::trace::panic_text;
@@ -19,14 +19,12 @@ use crate::trace::panic_text;
 use super::judge::{Judge, Judgment};
 use super::{Failure, Kind, Settings, Site};
 
-const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
-const HASH_PRIME: u64 = 0x0100_0000_01b3;
 const DETERMINISM_SAMPLES: u64 = 3;
 
 pub(crate) struct Stats {
     pub(crate) histories: u64,
     pub(crate) work: u64,
-    pub(crate) hash: u64,
+    pub(crate) hash: Fnv1a,
     pub(crate) reach: BTreeMap<String, u64>,
 }
 
@@ -35,7 +33,7 @@ impl Stats {
         Self {
             histories: 0,
             work: 0,
-            hash: HASH_START,
+            hash: Fnv1a::default(),
             reach: BTreeMap::new(),
         }
     }
@@ -45,9 +43,7 @@ impl Stats {
         self.work += judgment.work;
 
         let trace = serde_json::to_vec(&judgment.trace).expect("a trace is data");
-        for byte in trace {
-            self.hash = (self.hash ^ u64::from(byte)).wrapping_mul(HASH_PRIME);
-        }
+        self.hash.write(&trace);
 
         for state in &judgment.entered {
             *self.reach.entry(state.clone()).or_default() += 1;

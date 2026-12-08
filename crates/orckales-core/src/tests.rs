@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use proptest::prelude::*;
 use proptest_state_machine::ReferenceStateMachine;
 
-use crate::evidence::{self, Outcome, Record, Route, UnitRecord, WORK_BOUND};
+use crate::evidence::{self, Fnv1a, Outcome, Record, Route, UnitRecord, WORK_BOUND};
 use crate::run::{Settings, Site, execute};
 use crate::{
     Calibrated, Histories, HistoryRef, Law, Observer, Oracle, Property, Sequence, Trace, Verdict,
@@ -684,6 +684,33 @@ fn a_route_says_whether_a_failure_repeats_and_whether_its_units_judge_a_mutant()
         assert_eq!(route.replays(), replays, "{name}");
         assert_eq!(route.judges_mutants(), judges_mutants, "{name}");
     }
+}
+
+fn fnv1a(writes: &[&[u8]]) -> u64 {
+    let mut hash = Fnv1a::default();
+    for bytes in writes {
+        hash.write(bytes);
+    }
+
+    hash.finish()
+}
+
+#[test]
+fn the_hash_is_fnv_1a_of_64_bits_over_every_write_in_order() {
+    assert_eq!(fnv1a(&[]), 0xcbf2_9ce4_8422_2325);
+    assert_eq!(fnv1a(&[b"a"]), 0xaf63_dc4c_8601_ec8c);
+    assert_eq!(fnv1a(&[b"foobar"]), 0x8594_4171_f739_67e8);
+
+    assert_eq!(fnv1a(&[b"foo", b"bar"]), fnv1a(&[b"foobar"]));
+    assert_ne!(fnv1a(&[b"bar", b"foo"]), fnv1a(&[b"foobar"]));
+}
+
+#[test]
+fn a_trace_hash_keeps_its_value_between_releases() {
+    let units = units(&doubling(|x| x * 2), &settings());
+
+    assert_eq!(unit(&units, "fixed: seven").trace, "261b08642507ba86");
+    assert_eq!(unit(&units, "constructed: zero").trace, "2dfd3a58f78cfa8d");
 }
 
 #[test]

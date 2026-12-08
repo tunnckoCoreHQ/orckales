@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use orckales_core::evidence::Fnv1a;
 use serde::Serialize;
 
 use super::Run;
@@ -9,8 +10,6 @@ use super::ownership::{self, Ownership, Place};
 use super::protocol::{Stop, say};
 use super::source::Source;
 
-const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
-const HASH_PRIME: u64 = 0x0100_0000_01b3;
 const ID_OF_A_MUTANT: char = 'm';
 const ID_OF_HIDDEN_CODE: char = 'x';
 
@@ -202,11 +201,10 @@ impl Checked<'_> {
 }
 
 fn id(kind: char, name: &str) -> String {
-    let hash = name.bytes().fold(HASH_START, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(HASH_PRIME)
-    });
+    let mut hash = Fnv1a::default();
+    hash.write(name.as_bytes());
 
-    format!("{kind}{:08x}", hash >> 32)
+    format!("{kind}{:08x}", hash.finish() >> 32)
 }
 
 #[cfg(test)]
@@ -303,6 +301,21 @@ pub fn label(id: u64) -> String {
         );
         assert_ne!(id(ID_OF_A_MUTANT, name), id(ID_OF_HIDDEN_CODE, name));
         assert_eq!(id(ID_OF_A_MUTANT, name).len(), 9);
+    }
+
+    #[test]
+    fn an_id_keeps_its_value_between_releases() {
+        assert_eq!(
+            id(
+                ID_OF_A_MUTANT,
+                "src/cart.rs:7:5: replace total -> u64 with 0"
+            ),
+            "m05c09454"
+        );
+        assert_eq!(
+            id(ID_OF_HIDDEN_CODE, "src/cart.rs:16: mutants::skip"),
+            "xc813aa45"
+        );
     }
 
     #[test]

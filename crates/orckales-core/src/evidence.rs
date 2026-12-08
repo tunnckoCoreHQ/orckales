@@ -200,9 +200,35 @@ pub struct UnitRecord {
     pub replay: Option<String>,
     pub histories: u64,
     pub work: u64,
-    /// A hash of every trace of the unit, in order.
+    /// The [`Fnv1a`] hash of every trace of the unit, in order.
     pub trace: String,
     pub reach: BTreeMap<String, u64>,
+}
+
+/// The 64-bit FNV-1a hash of the bytes it was given, in order. The trace
+/// hash of a unit and each id of the gap check come from it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fnv1a(u64);
+
+impl Fnv1a {
+    const START: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0100_0000_01b3;
+
+    pub fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(Self::PRIME);
+        }
+    }
+
+    pub fn finish(self) -> u64 {
+        self.0
+    }
+}
+
+impl Default for Fnv1a {
+    fn default() -> Self {
+        Self(Self::START)
+    }
 }
 
 /// The record on an evidence line, or `None` for any other line.
