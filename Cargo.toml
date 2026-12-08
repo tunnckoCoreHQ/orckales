@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/orckales-core"]
+members = ["crates/orckales-core", "examples/demo"]
 
 [workspace.package]
 version = "0.1.0"
