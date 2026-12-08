@@ -1,0 +1,13 @@
+[package]
+name = "orckales-outside"
+description = "A crate that reads a file outside its own directory, so it does not build in the copy that cargo-mutants makes. The tests of cargo-orckales check that the gap check says so."
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Not a member of the repository's workspace: the gap check runs on it alone.
+[workspace]
+
+[dependencies]
+orckales-core = { path = "../../../../orckales-core" }

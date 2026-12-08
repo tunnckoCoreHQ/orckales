@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/orckales-core", "examples/demo"]
+members = ["crates/orckales-cli", "crates/orckales-core", "examples/demo"]
+exclude = ["crates/orckales-cli/tests/fixtures", "crates/orckales-lints"]
 
 [workspace.package]
 version = "0.1.0"

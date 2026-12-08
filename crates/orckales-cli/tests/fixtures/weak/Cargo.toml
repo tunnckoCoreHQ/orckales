@@ -1,0 +1,15 @@
+[package]
+name = "orckales-weak"
+description = "A crate whose oracles are weak on purpose. The tests of cargo-orckales check that the gap check finds each gap."
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Not a member of the repository's workspace: the gap check runs on it alone.
+[workspace]
+
+# One entry, in `[dependencies]`: cargo-mutants 27 builds the package in a
+# copy, and it keeps a relative path that leaves the package only there.
+[dependencies]
+orckales-core = { path = "../../../../orckales-core" }
