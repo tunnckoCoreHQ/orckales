@@ -3,7 +3,7 @@ use serde::Serialize;
 
 use super::baseline::Baseline;
 use super::cargo_mutants::Ending;
-use super::subjects::Mutant;
+use super::subjects::Subject;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -55,7 +55,7 @@ pub struct Rejection {
 #[derive(Debug, Serialize)]
 pub struct Judged {
     #[serde(flatten)]
-    pub mutant: Mutant,
+    pub subject: Subject,
     pub class: Class,
     pub rejections: Vec<Rejection>,
     pub message: Option<String>,
@@ -74,7 +74,7 @@ struct Seen<'a> {
     mutant: Option<&'a UnitRecord>,
 }
 
-pub fn blocked(mutant: Mutant) -> Judged {
+pub fn blocked(mutant: Subject) -> Judged {
     let owners = mutant
         .owners
         .iter()
@@ -86,31 +86,36 @@ pub fn blocked(mutant: Mutant) -> Judged {
     );
 
     Judged {
-        mutant,
+        subject: mutant,
         class: Class::Blocked,
         rejections: Vec::new(),
         message: Some(message),
     }
 }
 
-pub fn excluded(mutant: Mutant) -> Judged {
+pub fn excluded(hidden: Subject) -> Judged {
     let message = format!(
         "Remove the `mutants::skip` attribute at line {}. It hides this code from cargo-mutants, so no mutant of it was judged, and a gap there stays unseen.",
-        mutant.line
+        hidden.line
     );
 
     Judged {
-        mutant,
+        subject: hidden,
         class: Class::Excluded,
         rejections: Vec::new(),
         message: Some(message),
     }
 }
 
-pub fn classify(mutant: Mutant, ending: Ending, records: &[Record], baseline: &Baseline) -> Judged {
+pub fn classify(
+    mutant: Subject,
+    ending: Ending,
+    records: &[Record],
+    baseline: &Baseline,
+) -> Judged {
     if ending == Ending::Unviable {
         return Judged {
-            mutant,
+            subject: mutant,
             class: Class::Unviable,
             rejections: Vec::new(),
             message: None,
@@ -155,7 +160,7 @@ pub fn classify(mutant: Mutant, ending: Ending, records: &[Record], baseline: &B
     let (class, message) = gap(&seen, &rejections, ending);
 
     Judged {
-        mutant,
+        subject: mutant,
         class,
         rejections,
         message,
@@ -338,7 +343,7 @@ mod tests {
             failed_files: 0,
             records: PathBuf::new(),
         };
-        let mutant = Mutant {
+        let mutant = Subject {
             id: "m00000000".to_string(),
             name: "src/slug.rs:1:1: replace slugify -> String with String::new()".to_string(),
             file: "src/slug.rs".to_string(),

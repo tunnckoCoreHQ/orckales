@@ -8,7 +8,7 @@ use orckales_core::evidence::{
 
 use super::Run;
 use super::process;
-use super::protocol::{self, Line, Output, Stop, Under};
+use super::protocol::{BaselineResult, Line, Output, Stop, Under};
 use super::workspace::Workspace;
 
 pub struct Baseline {
@@ -221,7 +221,7 @@ fn report(workspace: &Workspace, baseline: &mut Baseline, output: &dyn Output) {
                 .iter()
                 .map(|property| baseline.units_of(&property.id).count())
                 .sum();
-            output.say(Line::Baseline(protocol::Baseline::Pass {
+            output.say(Line::Baseline(BaselineResult::Pass {
                 file: shown,
                 properties: properties.len(),
                 units,
@@ -230,7 +230,7 @@ fn report(workspace: &Workspace, baseline: &mut Baseline, output: &dyn Output) {
         }
 
         failed_files += 1;
-        output.say(Line::Baseline(protocol::Baseline::Fail {
+        output.say(Line::Baseline(BaselineResult::Fail {
             file: shown,
             failing: failing.len(),
             properties: properties.len(),
@@ -242,7 +242,7 @@ fn report(workspace: &Workspace, baseline: &mut Baseline, output: &dyn Output) {
 
     baseline.files = files.len();
     baseline.failed_files = failed_files;
-    output.say(Line::Baseline(protocol::Baseline::All {
+    output.say(Line::Baseline(BaselineResult::All {
         failed: failed_files,
         files: files.len(),
     }));

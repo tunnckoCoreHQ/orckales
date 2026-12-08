@@ -45,14 +45,14 @@ orckales/
 │   │   │       ├── protocol.rs     # Each kind of output line, where the lines go, and the ways a run stops
 │   │   │       ├── process.rs      # Child processes, process groups, signals
 │   │   │       ├── workspace.rs    # The package under check, from `cargo metadata`
-│   │   │       ├── out.rs          # The out directory and the name of each file in it
+│   │   │       ├── out.rs          # The report directory and the name of each file in it
 │   │   │       ├── baseline.rs     # The tests with no mutant active
 │   │   │       ├── cargo_mutants.rs # cargo-mutants: its commands, its files, its exit codes
 │   │   │       ├── source.rs       # The functions, calls, probe calls, and skip attributes of the package
 │   │   │       ├── ownership.rs    # Which properties answer for a place in the source
-│   │   │       ├── subjects.rs     # The mutants of the checked files, sorted by who judges them
+│   │   │       ├── subjects.rs     # The mutants and the `excluded` entries of the checked files, sorted by who judges them
 │   │   │       ├── campaign.rs     # One run of cargo-mutants for each owner, read as it goes
-│   │   │       ├── classify.rs     # The class of each mutant
+│   │   │       ├── classify.rs     # The class of each mutant and of each `excluded` entry
 │   │   │       └── report.rs       # `results.json`, `summary.md`, the last lines
 │   │   ├── clippy.toml             # No `println!` or `print!` in the crate
 │   │   ├── skills/                 # The agent skills, built into the binary
@@ -104,8 +104,8 @@ orckales/
 - `examples/demo` and the fixtures under `crates/orckales-cli/tests/fixtures` depend on `orckales-core` by path. The production code of the demo uses it with `default-features = false`.
 - Only `HistoryRef::select` in `calibration.rs` finds the history that a `HistoryRef` names. `property.rs` asks it whether a calibration selects a history, and `run/units.rs` asks it for the history to corrupt.
 - In `orckales-core/src/run`, only `judge.rs` calls the model, the driver, and the check of an oracle. `units.rs` runs the units and writes no record. `report.rs` turns a finished unit into its record and into the failure report. `mod.rs` joins the three behind `run`.
-- In `orckales-cli/src/gaps`, only `protocol.rs` gives an output line its text. A step makes a `Line` or an `Under` from the facts of the line, and gives it to the `Output` of the run. `StandardOutput` prints the line in the binary, and `Collector` keeps it in a unit test.
-- Only `gaps/out.rs` names the files and the directories that a gap check writes in the out directory. The other modules ask `OutDirectory` for each path. The files that cargo-mutants names stay in `cargo_mutants.rs`.
+- In `orckales-cli/src/gaps`, only `protocol.rs` gives an output line its kind and its form. A step makes a `Line` or an `Under` from the facts of the line, and gives it to the `Output` of the run. `StandardOutput` prints the line in the binary, and `Collector` keeps it in a unit test. The step that refuses or fails writes the cause, the correction, or the message as a sentence in a `Stop`, and `protocol.rs` prints that sentence after the kind `refused`, `fix`, or `error`.
+- Only `gaps/out.rs` names the files and the directories that a gap check writes in the report directory. The other modules ask `OutDirectory` for each path. The files that cargo-mutants writes under `mutants/<n>/` keep their names in `cargo_mutants.rs`.
 - Only `gaps/process.rs` starts child processes. A child that ends at once goes through `process::output`, so an interrupt is the reason a run stops, and never the failure of the child that the interrupt ended.
 - Only `gaps/cargo_mutants.rs` knows the flags, the files, and the exit codes of cargo-mutants. `campaign.rs` decides which mutants each owner tests and when a mutant has every result.
 - Only `gaps/ownership.rs` decides which properties answer for a place in the source. `subjects.rs` asks it, and `source.rs` gives it the functions and their calls.
@@ -116,5 +116,4 @@ orckales/
 
 - 2026-12-08: Initial documentation
 - 2026-12-08: `docs.rs` and `document.rs` for the `docs` command, and one set of exit code names
-- 2026-12-09: `cargo_mutants.rs` and `ownership.rs` in the gap check, `source.rs` and the fixtures `scoped` and `calls` in the tree, `clippy.toml` of `orckales-cli`
-- 2026-12-09: The folder `run/` of the runtime, `HistoryRef::select`, `Fnv1a` and the law of a violation in `evidence.rs`, and `out.rs` and `protocol.rs` as the owners of the out directory and of the output lines
+- 2026-12-09: `cargo_mutants.rs`, `ownership.rs`, `out.rs`, and `protocol.rs` in the gap check with what each one owns, `source.rs` and the fixtures `scoped` and `calls` in the tree, `clippy.toml` of `orckales-cli`, the folder `run/` of the runtime, `HistoryRef::select`, and `Fnv1a` and the law of a violation in `evidence.rs`

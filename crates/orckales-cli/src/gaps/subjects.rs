@@ -14,7 +14,7 @@ const ID_OF_A_MUTANT: char = 'm';
 const ID_OF_HIDDEN_CODE: char = 'x';
 
 #[derive(Clone, Debug, Serialize)]
-pub struct Mutant {
+pub struct Subject {
     pub id: String,
     pub name: String,
     pub file: String,
@@ -24,7 +24,7 @@ pub struct Mutant {
     pub owners: Vec<String>,
 }
 
-impl Mutant {
+impl Subject {
     pub fn place(&self) -> String {
         match &self.function {
             Some(function) => format!("{}#{function}", self.file),
@@ -45,10 +45,10 @@ impl Mutant {
 
 #[derive(Default)]
 pub struct Subjects {
-    pub judged: Vec<Mutant>,
-    pub blocked: Vec<Mutant>,
-    pub unowned: Vec<Mutant>,
-    pub excluded: Vec<Mutant>,
+    pub judged: Vec<Subject>,
+    pub blocked: Vec<Subject>,
+    pub unowned: Vec<Subject>,
+    pub excluded: Vec<Subject>,
     pub probe_only: usize,
 }
 
@@ -60,8 +60,8 @@ impl Subjects {
         for mutant in &self.blocked {
             output.say(Line::Blocked(mutant));
         }
-        for mutant in &self.excluded {
-            output.say(Line::Excluded(mutant));
+        for hidden in &self.excluded {
+            output.say(Line::Excluded(hidden));
         }
         if self.probe_only > 0 {
             output.say(Line::Note(Note::ProbeOnly {
@@ -150,14 +150,14 @@ impl Checked<'_> {
         subjects
     }
 
-    fn mutant(&self, listed: &Listed, file: &str) -> Mutant {
+    fn mutant(&self, listed: &Listed, file: &str) -> Subject {
         let owners = self.ownership.owners(&Place {
             file,
             line: listed.from.line,
             function: listed.function.as_deref(),
         });
 
-        Mutant {
+        Subject {
             id: id(ID_OF_A_MUTANT, &listed.name),
             name: listed.name.clone(),
             file: file.to_string(),
@@ -168,7 +168,7 @@ impl Checked<'_> {
         }
     }
 
-    fn hidden_code(&self) -> Vec<Mutant> {
+    fn hidden_code(&self) -> Vec<Subject> {
         self.source
             .skips
             .iter()
@@ -177,7 +177,7 @@ impl Checked<'_> {
                 let hidden = self.ownership.hidden_by(skip)?;
                 let name = format!("{}:{}: mutants::skip", skip.file, skip.line);
 
-                Some(Mutant {
+                Some(Subject {
                     id: id(ID_OF_HIDDEN_CODE, &name),
                     name,
                     file: skip.file.clone(),
@@ -293,7 +293,7 @@ pub fn label(id: u64) -> String {
         )
     }
 
-    fn changes(mutants: &[Mutant]) -> Vec<&str> {
+    fn changes(mutants: &[Subject]) -> Vec<&str> {
         mutants
             .iter()
             .map(|mutant| mutant.change.as_str())

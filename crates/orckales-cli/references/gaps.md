@@ -2,7 +2,7 @@
 
 `cargo orckales gaps` answers one question: which owned production code can change while no law rejects the change. It runs cargo-mutants on the code that the properties own. Each mutant runs against the tests of its owners only, with one fixed seed. The result names the law that rejected each mutant, and it names each gap with the one thing to do about it.
 
-A gap is owned production code that a mutant changed while no law rejected the change on a route that replays. There is no list of accepted gaps. Close a gap with an observation, a law, a history, or a work bound, or remove the code.
+A gap is owned production code that a mutant changed while no law rejected the change on a route that replays, or owned code that a `mutants::skip` attribute hides from the check. There is no list of accepted gaps. Close a gap with an observation, a law, a history, or a work bound, or remove the code.
 
 ## Run it
 
@@ -134,7 +134,7 @@ When an oracle file fails in the baseline, the run goes on, and the result is pr
 
 ## Files
 
-The output directory holds these files. A new run removes the files of the run before it.
+The report directory holds these files. It is `target/orckales/<package>`, or the directory that `--out` names. A new run removes the files of the run before it.
 
 | File | Content |
 | --- | --- |

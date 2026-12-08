@@ -13,7 +13,7 @@ use super::classify::{Class, Judged, classify};
 use super::out::OwnerRunFiles;
 use super::process::{self, Running};
 use super::protocol::{Line, Stop};
-use super::subjects::Mutant;
+use super::subjects::Subject;
 
 const MINIMUM_TIMEOUT: u64 = 20;
 const TIMEOUT_FACTOR: u64 = 5;
@@ -34,7 +34,7 @@ struct Waiting {
 }
 
 struct Settled {
-    mutant: Mutant,
+    mutant: Subject,
     ending: Ending,
     records: Vec<Record>,
 }
@@ -46,7 +46,7 @@ struct Progress {
     last_line: Instant,
 }
 
-pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Mutant>) -> Result<Vec<Judged>, Stop> {
+pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Subject>) -> Result<Vec<Judged>, Stop> {
     if mutants.is_empty() {
         return Ok(Vec::new());
     }
@@ -75,13 +75,13 @@ pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Mutant>) -> Result<V
 
     let judged = progress.judged;
     if judged.iter().all(|one| one.class == Class::Unviable) {
-        require_copy_builds(run, &judged[0].mutant)?;
+        require_copy_builds(run, &judged[0].subject)?;
     }
 
     Ok(judged)
 }
 
-fn owner_runs(mutants: &[Mutant], judges: impl Fn(&str) -> bool) -> Vec<OwnerRun> {
+fn owner_runs(mutants: &[Subject], judges: impl Fn(&str) -> bool) -> Vec<OwnerRun> {
     let owners: BTreeSet<&str> = mutants
         .iter()
         .flat_map(|mutant| mutant.judging_owners(&judges))
@@ -101,7 +101,7 @@ fn owner_runs(mutants: &[Mutant], judges: impl Fn(&str) -> bool) -> Vec<OwnerRun
 }
 
 impl Tally {
-    fn new(mutants: Vec<Mutant>, judges: impl Fn(&str) -> bool) -> Self {
+    fn new(mutants: Vec<Subject>, judges: impl Fn(&str) -> bool) -> Self {
         let waiting = mutants
             .into_iter()
             .map(|mutant| {
@@ -211,7 +211,7 @@ fn run_owner(
     }
 }
 
-fn require_copy_builds(run: &Run<'_>, mutant: &Mutant) -> Result<(), Stop> {
+fn require_copy_builds(run: &Run<'_>, mutant: &Subject) -> Result<(), Stop> {
     match cargo_mutants::copy_build_failure(run, &mutant.name)? {
         None => Ok(()),
         Some(output) => Err(Stop::failed(
@@ -252,8 +252,8 @@ mod tests {
     const ZERO: &str = "zero-is-zero";
     const FAILING: &str = "fails-with-no-mutant";
 
-    fn mutant(name: &str, owners: &[&str]) -> Mutant {
-        Mutant {
+    fn mutant(name: &str, owners: &[&str]) -> Subject {
+        Subject {
             id: format!("m-{name}"),
             name: name.to_string(),
             file: "src/steps.rs".to_string(),
@@ -264,7 +264,7 @@ mod tests {
         }
     }
 
-    fn mutants() -> Vec<Mutant> {
+    fn mutants() -> Vec<Subject> {
         vec![
             mutant("in is_zero", &[STEPS, ZERO]),
             mutant("in steps", &[STEPS]),

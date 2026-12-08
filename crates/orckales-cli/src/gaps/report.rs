@@ -8,7 +8,7 @@ use super::Run;
 use super::baseline::Baseline;
 use super::classify::{Class, Judged};
 use super::protocol::{Done, Line, Output, Stop};
-use super::subjects::Mutant;
+use super::subjects::Subject;
 
 #[derive(Serialize)]
 struct Results<'a> {
@@ -19,30 +19,30 @@ struct Results<'a> {
     counts: Counts,
     properties: &'a [PropertyRecord],
     mutants: &'a [Judged],
-    unowned: &'a [Mutant],
+    unowned: &'a [Subject],
 }
 
 #[derive(Serialize)]
-struct Counts {
-    mutants: usize,
-    killed: usize,
-    gaps: usize,
-    unviable: usize,
-    unowned: usize,
-    by_class: BTreeMap<&'static str, usize>,
+pub struct Counts {
+    pub mutants: usize,
+    pub killed: usize,
+    pub gaps: usize,
+    pub unviable: usize,
+    pub unowned: usize,
+    pub by_class: BTreeMap<&'static str, usize>,
 }
 
 pub fn finish(
     run: &Run<'_>,
     baseline: &Baseline,
     mut judged: Vec<Judged>,
-    unowned: &[Mutant],
+    unowned: &[Subject],
 ) -> Result<usize, Stop> {
     judged.sort_by(|a, b| {
-        (&a.mutant.file, a.mutant.line, &a.mutant.name).cmp(&(
-            &b.mutant.file,
-            b.mutant.line,
-            &b.mutant.name,
+        (&a.subject.file, a.subject.line, &a.subject.name).cmp(&(
+            &b.subject.file,
+            b.subject.line,
+            &b.subject.name,
         ))
     });
     let counts = counts(&judged, unowned);
@@ -72,7 +72,7 @@ pub fn finish(
     Ok(results.counts.gaps)
 }
 
-fn counts(judged: &[Judged], unowned: &[Mutant]) -> Counts {
+fn counts(judged: &[Judged], unowned: &[Subject]) -> Counts {
     let mut by_class: BTreeMap<&'static str, usize> = BTreeMap::new();
     for one in judged {
         *by_class.entry(one.class.name()).or_default() += 1;
@@ -104,13 +104,8 @@ fn write(path: &Path, text: &str) -> Result<(), Stop> {
 }
 
 fn say_result(results: &Results<'_>, output: &dyn Output) {
-    let counts = &results.counts;
     output.say(Line::Summary {
-        mutants: counts.mutants,
-        killed: counts.killed,
-        gaps: counts.gaps,
-        unviable: counts.unviable,
-        unowned: counts.unowned,
+        counts: &results.counts,
         provisional: results.provisional,
     });
 
@@ -126,9 +121,9 @@ fn say_result(results: &Results<'_>, output: &dyn Output) {
 
     let mut place = String::new();
     for gap in gaps {
-        if gap.mutant.place() != place {
-            place = gap.mutant.place();
-            output.say(Line::Function(&place));
+        if gap.subject.place() != place {
+            place = gap.subject.place();
+            output.say(Line::Function(&gap.subject));
         }
         output.say(Line::Gap(gap));
     }
@@ -153,7 +148,7 @@ fn markdown(results: &Results<'_>, baseline: &Baseline) -> String {
         ),
         format!("- Mutants in the selected files that no property owns: {}.", counts.unowned),
         String::new(),
-        "A gap is owned production code that a mutant changed while no law rejected the change on a route that replays. There is no list of accepted gaps: close a gap with an observation, a law, a history, or a work bound, or remove the code.".to_string(),
+        "A gap is owned production code that a mutant changed while no law rejected the change on a route that replays, or owned code that a `mutants::skip` attribute hides from the check. There is no list of accepted gaps: close a gap with an observation, a law, a history, or a work bound, or remove the code.".to_string(),
         String::new(),
     ];
 
@@ -178,8 +173,8 @@ fn gaps_section(lines: &mut Vec<String>, judged: &[Judged]) {
 
     let mut place = String::new();
     for gap in gaps {
-        if gap.mutant.place() != place {
-            place = gap.mutant.place();
+        if gap.subject.place() != place {
+            place = gap.subject.place();
             lines.push(format!("### `{place}`"));
             lines.push(String::new());
         }
@@ -187,11 +182,11 @@ fn gaps_section(lines: &mut Vec<String>, judged: &[Judged]) {
         lines.push(format!(
             "- **{}** `{}` line {}: {}",
             gap.class.name(),
-            gap.mutant.id,
-            gap.mutant.line,
-            gap.mutant.change
+            gap.subject.id,
+            gap.subject.line,
+            gap.subject.change
         ));
-        lines.push(format!("  - Owners: {}", code_list(&gap.mutant.owners)));
+        lines.push(format!("  - Owners: {}", code_list(&gap.subject.owners)));
         if let Some(message) = &gap.message {
             lines.push(format!("  - {message}"));
         }
@@ -246,10 +241,10 @@ fn killed_section(lines: &mut Vec<String>, judged: &[Judged]) {
         };
         lines.push(format!(
             "| `{}` | `{}` line {} | {} | `{}`: {} | {} |",
-            one.mutant.id,
-            one.mutant.place(),
-            one.mutant.line,
-            one.mutant.change.replace('|', "\\|"),
+            one.subject.id,
+            one.subject.place(),
+            one.subject.line,
+            one.subject.change.replace('|', "\\|"),
             first.property,
             first.law,
             first.unit
@@ -258,7 +253,7 @@ fn killed_section(lines: &mut Vec<String>, judged: &[Judged]) {
     lines.push(String::new());
 }
 
-fn unowned_section(lines: &mut Vec<String>, unowned: &[Mutant]) {
+fn unowned_section(lines: &mut Vec<String>, unowned: &[Subject]) {
     if unowned.is_empty() {
         return;
     }
@@ -295,7 +290,7 @@ mod tests {
         let change = format!("replace * with + in {function}");
 
         Judged {
-            mutant: Mutant {
+            subject: Subject {
                 id: format!("m000000{line:02}"),
                 name: format!("src/parcel.rs:{line}:5: {change}"),
                 file: "src/parcel.rs".to_string(),

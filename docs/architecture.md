@@ -60,7 +60,7 @@ cargo orckales gaps                              crates/orckales-cli/src/gaps/mo
   → campaign::run          one `cargo mutants` for each owner that judges: --re <its mutants> -- --exact <its test>
                            with ORCKALES_BASELINE=<baseline.jsonl>
       ← mutants/<n>/mutants.out/outcomes.json and one log for each mutant, read as they appear
-  → classify               one class for each mutant
+  → classify               one class for each mutant and for each `excluded` entry
   → report::finish         results.json, summary.md, the summary and gap lines
 ```
 
@@ -119,11 +119,11 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - **What**: `Line` has one variant for each kind of output line of the gap check, and the variant holds the facts of the line. `Under` is a line of a failing unit under its `baseline fail` line. `Output` is where the lines go: `StandardOutput` in the binary, and `Collector` in a unit test.
 - **Where**: `crates/orckales-cli/src/gaps/protocol.rs`
 - **Used by**: each step of the gap check that tells the user something, through the `output` of `Run`.
-- **Why it matters**: `protocol.rs` is the only place that gives a line its text. Its tests compare the kinds of `Line` with the table of output lines in `crates/orckales-cli/references/gaps.md`, so a kind that only one of the two has fails `cargo test`.
+- **Why it matters**: `protocol.rs` is the only place that gives a line its kind and its form. The cause and the correction of a refusal, and the message of an error, are sentences that the step writes in a `Stop`. The tests of `protocol.rs` compare the kinds of `Line` with the table of output lines in `crates/orckales-cli/references/gaps.md`, so a kind that only one of the two has fails `cargo test`.
 
 ### `OutDirectory`
 
-- **What**: the directory that a gap check writes to, with one method for each file and each directory in it.
+- **What**: the report directory of a gap check, with one method for each file and each directory that the check writes in it.
 - **Where**: `crates/orckales-cli/src/gaps/out.rs`
 - **Used by**: `mod.rs`, `baseline.rs`, `campaign.rs`, `cargo_mutants.rs`, and `report.rs`.
 - **Why it matters**: `OutDirectory::prepare` removes the files of the run before it by the same names. A new run keeps the directory `build`.

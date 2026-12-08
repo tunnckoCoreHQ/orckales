@@ -21,7 +21,7 @@ orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1
 | Feature | Builds |
 | --- | --- |
 | none | `work::tick`, `work::add`, `probe` |
-| `evidence` | The evidence records in `orckales_core::evidence`, for tools that read them. |
+| `evidence` | The evidence records in `orckales_core::evidence`, for tools that read them: `Record`, `PropertyRecord`, `UnitRecord` with its `Route` and its `Outcome`, the number `PROTOCOL` of their format, and the hash `Fnv1a` of a trace. An `Outcome::Violation` holds the law that rejected, and no other outcome names a law. |
 | `oracle` (default) | Everything in this document. |
 
 ## A whole oracle file

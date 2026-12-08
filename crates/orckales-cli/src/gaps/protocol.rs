@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::classify::{Class, Judged};
 use super::process::Interrupt;
-use super::subjects::Mutant;
+use super::report::Counts;
+use super::subjects::Subject;
 
 pub const EXIT_GAPS: u8 = 1;
 pub const EXIT_REFUSED: u8 = 2;
@@ -20,10 +21,10 @@ pub enum Line<'a> {
         seed: u64,
         out: &'a Path,
     },
-    Baseline(Baseline<'a>),
+    Baseline(BaselineResult<'a>),
     Note(Note<'a>),
-    Excluded(&'a Mutant),
-    Blocked(&'a Mutant),
+    Excluded(&'a Subject),
+    Blocked(&'a Subject),
     Progress {
         done: usize,
         total: usize,
@@ -36,15 +37,11 @@ pub enum Line<'a> {
         owner: &'a str,
     },
     Summary {
-        mutants: usize,
-        killed: usize,
-        gaps: usize,
-        unviable: usize,
-        unowned: usize,
+        counts: &'a Counts,
         provisional: bool,
     },
     Legend(Class),
-    Function(&'a str),
+    Function(&'a Subject),
     Gap(&'a Judged),
     Refused(&'a str),
     Fix(&'a str),
@@ -52,7 +49,7 @@ pub enum Line<'a> {
     Done(Done<'a>),
 }
 
-pub enum Baseline<'a> {
+pub enum BaselineResult<'a> {
     Pass {
         file: &'a str,
         properties: usize,
@@ -70,7 +67,7 @@ pub enum Baseline<'a> {
 }
 
 pub enum Note<'a> {
-    Unowned(&'a Mutant),
+    Unowned(&'a Subject),
     ProbeOnly {
         mutants: usize,
     },
@@ -143,20 +140,20 @@ impl Display for Line<'_> {
             Line::Config { package, seed, out } => {
                 write!(f, "package {package}, seed {seed}, out {}", out.display())
             }
-            Line::Baseline(Baseline::Pass {
+            Line::Baseline(BaselineResult::Pass {
                 file,
                 properties,
                 units,
             }) => write!(f, "pass {file}: {properties} properties, {units} units"),
-            Line::Baseline(Baseline::Fail {
+            Line::Baseline(BaselineResult::Fail {
                 file,
                 failing,
                 properties,
             }) => write!(f, "fail {file}: {failing} of {properties} properties fail"),
-            Line::Baseline(Baseline::All { failed: 0, files }) => {
+            Line::Baseline(BaselineResult::All { failed: 0, files }) => {
                 write!(f, "all {files} oracle files pass")
             }
-            Line::Baseline(Baseline::All { failed, files }) => {
+            Line::Baseline(BaselineResult::All { failed, files }) => {
                 write!(f, "{failed} of {files} oracle files failed (provisional)")
             }
             Line::Note(Note::Unowned(mutant)) => write!(
@@ -205,8 +202,8 @@ impl Display for Line<'_> {
                 f,
                 "{done}/{total} {} {} {}",
                 judged.class.name(),
-                judged.mutant.id,
-                judged.mutant.change
+                judged.subject.id,
+                judged.subject.change
             ),
             Line::Busy {
                 done,
@@ -218,16 +215,13 @@ impl Display for Line<'_> {
                 "{done}/{total} mutants after {seconds}s, with the test of `{owner}`"
             ),
             Line::Summary {
-                mutants,
-                killed,
-                gaps,
-                unviable,
-                unowned,
+                counts,
                 provisional,
             } => {
                 write!(
                     f,
-                    "{mutants} mutants in owned code: {killed} killed, {gaps} gaps, {unviable} unviable; {unowned} unowned"
+                    "{} mutants in owned code: {} killed, {} gaps, {} unviable; {} unowned",
+                    counts.mutants, counts.killed, counts.gaps, counts.unviable, counts.unowned
                 )?;
                 if *provisional {
                     f.write_str(" (provisional)")?;
@@ -236,14 +230,14 @@ impl Display for Line<'_> {
                 Ok(())
             }
             Line::Legend(class) => write!(f, "{}: {}", class.name(), legend(*class)),
-            Line::Function(place) => f.write_str(place),
+            Line::Function(subject) => f.write_str(&subject.place()),
             Line::Gap(gap) => write!(
                 f,
                 "{} L{} {} {}",
                 gap.class.name(),
-                gap.mutant.line,
-                gap.mutant.id,
-                gap.mutant.change
+                gap.subject.line,
+                gap.subject.id,
+                gap.subject.change
             ),
             Line::Refused(cause) => f.write_str(cause),
             Line::Fix(correction) => f.write_str(correction),
@@ -392,7 +386,7 @@ pub fn exit(code: u8) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
 
@@ -417,8 +411,8 @@ mod tests {
             .collect()
     }
 
-    fn mutant() -> Mutant {
-        Mutant {
+    fn mutant() -> Subject {
+        Subject {
             id: "m0a1b2c3d".to_string(),
             name: "src/parcel.rs:5:5: replace * with + in fee".to_string(),
             file: "src/parcel.rs".to_string(),
@@ -431,7 +425,7 @@ mod tests {
 
     fn judged(class: Class) -> Judged {
         Judged {
-            mutant: mutant(),
+            subject: mutant(),
             class,
             rejections: Vec::new(),
             message: None,
@@ -449,6 +443,14 @@ mod tests {
     fn each_form_of_a_line_has_its_text() {
         let mutant = mutant();
         let gap = judged(Class::NotObserved);
+        let counts = Counts {
+            mutants: 8,
+            killed: 5,
+            gaps: 2,
+            unviable: 1,
+            unowned: 4,
+            by_class: BTreeMap::new(),
+        };
         let output = Collector::default();
 
         output.say(Line::Config {
@@ -456,21 +458,21 @@ mod tests {
             seed: 7,
             out: Path::new("/out/parcel"),
         });
-        output.say(Line::Baseline(Baseline::Pass {
+        output.say(Line::Baseline(BaselineResult::Pass {
             file: "tests/fee_oracle.rs",
             properties: 2,
             units: 9,
         }));
-        output.say(Line::Baseline(Baseline::Fail {
+        output.say(Line::Baseline(BaselineResult::Fail {
             file: "tests/label_oracle.rs",
             failing: 1,
             properties: 3,
         }));
-        output.say(Line::Baseline(Baseline::All {
+        output.say(Line::Baseline(BaselineResult::All {
             failed: 0,
             files: 2,
         }));
-        output.say(Line::Baseline(Baseline::All {
+        output.say(Line::Baseline(BaselineResult::All {
             failed: 1,
             files: 2,
         }));
@@ -499,23 +501,15 @@ mod tests {
             owner: "parcel-fee",
         });
         output.say(Line::Summary {
-            mutants: 8,
-            killed: 5,
-            gaps: 2,
-            unviable: 1,
-            unowned: 4,
+            counts: &counts,
             provisional: false,
         });
         output.say(Line::Summary {
-            mutants: 8,
-            killed: 5,
-            gaps: 2,
-            unviable: 1,
-            unowned: 4,
+            counts: &counts,
             provisional: true,
         });
         output.say(Line::Legend(Class::Timeout));
-        output.say(Line::Function("src/parcel.rs#fee"));
+        output.say(Line::Function(&mutant));
         output.say(Line::Gap(&gap));
         output.say(Line::Refused("the workspace has no package named nothing"));
         output.say(Line::Fix("name one of: parcel"));
