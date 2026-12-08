@@ -109,7 +109,7 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 
 ### `Class`
 
-- **What**: what the gap check concludes about one mutant.
+- **What**: what the gap check concludes about one mutant, or about owned code that a `mutants::skip` attribute hides from the check.
 - **Where**: `crates/orckales-cli/src/gaps/classify.rs`
 - **Used by**: `campaign.rs` and `report.rs`.
 - **Why it matters**: only `killed` and `unviable` are not gaps. The order of the tests in `gap` decides the class when more than one applies.
@@ -140,3 +140,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-09: The runtime is the folder `run/`: `judge.rs` for one history, `units.rs` for the units, `report.rs` for the records and the failure report
 - 2026-12-09: The route `no history` of the units `registration` and `work bound`
 - 2026-12-09: `Outcome::Violation` holds the law of a unit record
+- 2026-12-09: The class `excluded` is about hidden code and not about a mutant

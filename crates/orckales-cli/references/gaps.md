@@ -79,7 +79,7 @@ Every line starts with `orckales: <kind>`. The lines of one failing unit are ind
 
 The under-lines of a failing baseline unit are `failing: <property> | <unit>`, `law: <law>` or `failure: <kind>`, `difference:`, `counterexample:`, and `replay:`.
 
-A `<place>` is `<file>#<function>`, with the file relative to the package. An `<id>` is `m` and 8 hex digits, and it stays the same between runs while the mutant stays the same. The id of an `excluded` entry starts with `x`. Such an entry counts as one mutant in the totals.
+A `<place>` is `<file>#<function>`, with the file relative to the package. An `<id>` is `m` and 8 hex digits, and it stays the same between runs while the mutant stays the same. The id of an `excluded` entry starts with `x`. Such an entry is not a mutant, and the totals count it with the mutants.
 
 ## Exit codes
 
@@ -94,7 +94,7 @@ A `<place>` is `<file>#<function>`, with the file relative to the package. An `<
 
 ## Classes
 
-A mutant has one class. Only `killed` and `unviable` are not gaps.
+A mutant has one class. An `excluded` entry is not a mutant, and its class is `excluded`. Only `killed` and `unviable` are not gaps.
 
 | Class | What happened | What to do |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ The output directory holds these files. A new run removes the files of the run b
 | File | Content |
 | --- | --- |
 | `summary.md` | The totals, each gap under its place with its owners and its message, the count of mutants each law rejected first, the killed mutants, and the unowned mutants. Read this file first. |
-| `results.json` | The same result as data: `protocol`, `package`, `seed`, `provisional`, `counts`, `properties`, `mutants`, and `unowned`. Each mutant has `id`, `name`, `file`, `line`, `function`, `change`, `owners`, `class`, `rejections`, and `message`. |
+| `results.json` | The same result as data: `protocol`, `package`, `seed`, `provisional`, `counts`, `properties`, `mutants`, and `unowned`. Each entry of `mutants` has `id`, `name`, `file`, `line`, `function`, `change`, `owners`, `class`, `rejections`, and `message`. An `excluded` entry is in `mutants` too. |
 | `baseline.jsonl` | The evidence records of the baseline, one JSON object on each line. |
 | `baseline.log` | The output of the baseline tests. |
 | `mutants/<n>/` | One directory for each property that owns a mutant, in the order of the property ids: `cargo-mutants.log` with the output of cargo-mutants, and `mutants.out/` with one log for each mutant. |
