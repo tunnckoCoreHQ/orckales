@@ -1,6 +1,6 @@
 ---
 name: orckales-evaluate-review
-description: Evaluate a review of oracle work done with Orckales. Keep a lossless ledger of every finding, and check each claim against the code. Extend the oracle so it shows each confirmed bug on unchanged production, then fix production and close the bug class. Use when review findings arrive for a branch that touches an oracle or owned code.
+description: Evaluate a review of oracle work done with Orckales. Use when review findings arrive for a change to an oracle or to production code that an oracle owns.
 ---
 
 # Evaluate a review

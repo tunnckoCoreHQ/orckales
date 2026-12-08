@@ -1,6 +1,6 @@
 ---
 name: orckales-review
-description: Review oracle work done with Orckales. Challenge whether an oracle enforces its law, whether it is the right law, and whether the work took a shortcut. Use for a new or changed oracle, or a production change in owned code. Also use for a proposed change to what an oracle promises.
+description: Review oracle work done with Orckales. Use to review a new or changed oracle, a change to production code that an oracle owns, or a proposed change to a law.
 ---
 
 # Review oracle work

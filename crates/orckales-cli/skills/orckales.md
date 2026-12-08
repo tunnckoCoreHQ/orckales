@@ -1,6 +1,6 @@
 ---
 name: orckales
-description: Oracle testing for Rust with orckales-core and cargo orckales. Use when you write, change, or review an oracle property, state a law for Rust code, run or read the gap check, or run the oracle lints.
+description: Oracle testing for Rust with Orckales. Use to pick the skill, command, or reference document for an oracle task, or to run the gap check or the oracle lints.
 ---
 
 # Orckales

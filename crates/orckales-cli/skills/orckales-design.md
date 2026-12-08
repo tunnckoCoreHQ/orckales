@@ -1,6 +1,6 @@
 ---
 name: orckales-design
-description: Design, write, or change an oracle with Orckales. Start from approved potential laws, write the oracle file with its law block and code, choose a model, and build histories that reach the states the law needs. Show the evidence the change needs, and close every gap. Use for a new oracle, an oracle repair, or a production change in owned code. Also use for any change to a model, history grammar, driver, or check.
+description: Write or change an oracle with Orckales. Use before you create or change an oracle, or change production code that an oracle owns.
 ---
 
 # Design an oracle

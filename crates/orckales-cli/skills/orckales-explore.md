@@ -1,6 +1,6 @@
 ---
 name: orckales-explore
-description: Explore an area of a Rust codebase with Orckales, or the whole repository. Probe the real API to prove each finding, propose a potential oracle and its potential laws, build it, fix confirmed bugs oracle first, and close gaps until bugs or design questions turn up. The first time in a repository, it also onboards the developer with what the session will do, new words explained as they come up, a walk-through, and the choice to finish setting up. Use when someone is trying Orckales, asks where an oracle would help, or asks to explore an area, such as "explore the retry API".
+description: Explore Rust code with Orckales, find bugs, and propose an oracle. Use when someone tries Orckales, asks where an oracle would help, or asks to explore an area.
 ---
 
 # Explore with oracles
