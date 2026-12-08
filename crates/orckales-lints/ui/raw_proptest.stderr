@@ -1,0 +1,21 @@
+error: a generated test outside `oracle_property!` in an oracle file
+  --> $DIR/raw_proptest.rs:23:1
+   |
+LL | / proptest! {
+LL | |     fn a_generated_test(input in 0u32..10) {}
+LL | | }
+   | |_^
+   |
+   = help: declare it with `oracle_property!`, which needs the law record, a calibration, and reach
+   = note: `#[forbid(orckales_raw_proptest)]` on by default
+
+error: a generated test outside `oracle_property!` in an oracle file
+  --> $DIR/raw_proptest.rs:28:5
+   |
+LL |     TestRunner::new()
+   |     ^^^^^^^^^^^^^^^
+   |
+   = help: declare it with `oracle_property!`, which needs the law record, a calibration, and reach
+
+error: aborting due to 2 previous errors
+

@@ -1,0 +1,19 @@
+error: an oracle file must not disable or invert a test
+  --> $DIR/disabled.rs:9:1
+   |
+LL | #[ignore]
+   | ^^^^^^^^^
+   |
+   = help: remove the attribute; a property that cannot pass yet belongs in an issue, not in the tests
+   = note: `#[forbid(orckales_disabled)]` on by default
+
+error: an oracle file must not disable or invert a test
+  --> $DIR/disabled.rs:12:1
+   |
+LL | #[should_panic]
+   | ^^^^^^^^^^^^^^^
+   |
+   = help: remove the attribute; a property that cannot pass yet belongs in an issue, not in the tests
+
+error: aborting due to 2 previous errors
+

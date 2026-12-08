@@ -1,0 +1,19 @@
+error: a plain test in an oracle file
+  --> $DIR/unit_test.rs:11:1
+   |
+LL | #[test]
+   | ^^^^^^^
+   |
+   = help: declare it with `oracle_property!`, or move it to a file that is not an oracle file
+   = note: `#[forbid(orckales_unit_test)]` on by default
+
+error: a plain test in an oracle file
+  --> $DIR/unit_test.rs:16:5
+   |
+LL |     #[test]
+   |     ^^^^^^^
+   |
+   = help: declare it with `oracle_property!`, or move it to a file that is not an oracle file
+
+error: aborting due to 2 previous errors
+

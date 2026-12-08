@@ -1,0 +1,27 @@
+error: the model and the check must give the same judgment for the same history
+  --> $DIR/impure_model.rs:21:9
+   |
+LL |         Instant::now().elapsed()
+   |         ^^^^^^^^^^^^
+   |
+   = help: take the value from the history or from the trace instead
+   = note: `#[forbid(orckales_impure_model)]` on by default
+
+error: the model and the check must give the same judgment for the same history
+  --> $DIR/impure_model.rs:30:9
+   |
+LL |         std::thread::sleep(Duration::ZERO);
+   |         ^^^^^^^^^^^^^^^^^^
+   |
+   = help: take the value from the history or from the trace instead
+
+error: the model and the check must give the same judgment for the same history
+  --> $DIR/impure_model.rs:32:9
+   |
+LL |         std::env::var("STRICT").is_ok()
+   |         ^^^^^^^^^^^^^
+   |
+   = help: take the value from the history or from the trace instead
+
+error: aborting due to 3 previous errors
+
