@@ -62,7 +62,7 @@ What the library adds to proptest:
 - A work bound: a change that only removes a fast path fails under the law `work bound`.
 - Evidence records that `cargo orckales gaps` reads to name the law that rejected each mutant.
 
-The full reference is `cargo orckales skill api`, from the `orckales-cli` crate of the same repository.
+The full reference is `cargo orckales docs api`, from the `orckales-cli` crate of the same repository.
 
 ## License
 
