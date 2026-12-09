@@ -15,7 +15,7 @@ Orckales builds on [proptest](https://github.com/proptest-rs/proptest), [proptes
 - **The law that rejected each mutant.** A panic, a timeout, and a random hit are gaps, not kills.
 - **A work bound.** A mutant that only removes a fast path gives the same answers. It still fails, under the law `work bound`.
 - **One protocol for agents.** Fixed output lines, exit codes, and one seed for the baseline and every mutant.
-- **Agent skills in the binary.** `cargo orckales skill` prints them, so they match the release in use.
+- **Agent skills and docs in the binary.** The commands `cargo orckales skill` and `cargo orckales docs` print them, so they match the release in use.
 
 ## Install
 
@@ -34,7 +34,7 @@ cargo install --locked cargo-dylint dylint-link   # only for `cargo orckales lin
 orckales-core = "0.1"
 ```
 
-A merge to `master` that changes the crates publishes a nightly, a prerelease such as `0.2.0-nightly.40`. Cargo picks a nightly only by its exact version: `cargo install --locked orckales-cli --version 0.2.0-nightly.40`, with `orckales-core = "=0.2.0-nightly.40"`.
+A merge to `master` that changes the crates publishes a nightly, a prerelease such as `0.2.0-nightly.20261209.40`. Cargo picks a nightly only by its exact version: `cargo install --locked orckales-cli --version 0.2.0-nightly.20261209.40`, with `orckales-core = "=0.2.0-nightly.20261209.40"`.
 
 ## A property
 
