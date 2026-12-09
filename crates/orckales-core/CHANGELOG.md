@@ -1,5 +1,11 @@
 # orckales-core
 
+## 0.1.1 — 2026-12-09
+
+### Patch changes
+
+- [e240b52](https://github.com/tunnckoCoreHQ/orckales/commit/e240b520addd8df31ecd3f195c1e30b41860321f) The skill that `cargo orckales skill` prints, and that the site serves as `/skill.md`, now says how to install `cargo orckales` when it is missing. — Thanks @tunnckoCore!
+
 ## 0.1.0 — 2026-12-09
 
 ### Minor changes
