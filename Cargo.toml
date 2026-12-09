@@ -4,7 +4,7 @@ members = ["crates/orckales-cli", "crates/orckales-core", "examples/demo"]
 exclude = ["crates/orckales-cli/tests/fixtures", "crates/orckales-lints"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1-nightly.20261209.33"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/tunnckoCoreHQ/orckales"
