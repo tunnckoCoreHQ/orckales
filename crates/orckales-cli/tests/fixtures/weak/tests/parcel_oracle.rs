@@ -4,6 +4,13 @@ use orckales_core::{
 };
 use orckales_weak::parcel::{BASE, HEAVY, fee, signature};
 
+mod on_purpose {
+    use orckales_weak::parcel::HEAVY;
+
+    pub const SIGNATURE_THAT_NO_LAW_COMPARES: &str = "signature";
+    pub const LIGHT_PARCELS_ONLY: std::ops::Range<u64> = 0..HEAVY;
+}
+
 struct ParcelFee;
 
 impl Oracle for ParcelFee {
@@ -14,10 +21,12 @@ impl Oracle for ParcelFee {
         BASE + grams.saturating_sub(HEAVY)
     }
 
-    // Weak on purpose: the driver records `signature`, and no law compares it.
     fn driver(&self, grams: &u64, observe: &mut Observer) {
         observe.observe("fee", fee(*grams));
-        observe.observe("signature", signature(*grams));
+        observe.observe(
+            on_purpose::SIGNATURE_THAT_NO_LAW_COMPARES,
+            signature(*grams),
+        );
     }
 
     fn check(&self, _grams: &u64, trace: &Trace, expected: &u64) -> Verdict {
@@ -36,8 +45,7 @@ oracle_property!(
         },
         owns: &["src/parcel.rs#fee", "src/parcel.rs#signature"],
         oracle: ParcelFee,
-        // Weak on purpose: no history is a heavy parcel.
-        histories: Histories::generated(0..HEAVY)
+        histories: Histories::generated(on_purpose::LIGHT_PARCELS_ONLY)
             .fixed_seeds(&[1])
             .fixed("a letter", 20, &[]),
         work: None,

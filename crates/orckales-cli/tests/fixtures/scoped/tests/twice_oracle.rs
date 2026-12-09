@@ -14,11 +14,10 @@ impl Oracle for Twice {
         number + number
     }
 
-    /// The driver counts with `steps`, which this oracle does not own, and
-    /// `steps` calls `is_zero`. A mutant of `is_zero` can make this test run
-    /// without end, and this oracle does not answer for `is_zero`.
     fn driver(&self, number: &u64, observe: &mut Observer) {
-        observe.observe("twice", twice(steps(*number)));
+        let counted_by_code_this_oracle_does_not_own = steps(*number);
+
+        observe.observe("twice", twice(counted_by_code_this_oracle_does_not_own));
     }
 
     fn check(&self, _number: &u64, trace: &Trace, expected: &u64) -> Verdict {

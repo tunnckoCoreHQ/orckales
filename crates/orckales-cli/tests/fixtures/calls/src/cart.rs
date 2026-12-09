@@ -13,7 +13,6 @@ fn subtotal(prices: &[u64]) -> u64 {
     prices.iter().sum()
 }
 
-// Hidden from cargo-mutants on purpose: the gap check must say so.
 #[mutants::skip]
 fn tax(amount: u64) -> u64 {
     amount + amount / 10

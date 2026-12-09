@@ -1,6 +1,3 @@
-//! `cargo orckales skill`: the agent skills of this release. They are part
-//! of the binary, so they match what it does.
-
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -17,7 +14,6 @@ const INSTALL: &str = concat!(
     " orckales-cli"
 );
 
-/// Each skill: its name and its text, which starts with its frontmatter.
 const SKILLS: [(&str, &str); 6] = [
     ("orckales", include_str!("../skills/orckales.md")),
     (
@@ -104,7 +100,6 @@ pub fn skills() -> Vec<Document> {
         .collect()
 }
 
-/// The name that the `skill` command takes: `explore` for `orckales-explore`.
 fn short_name(document: &Document) -> String {
     document
         .name
@@ -119,7 +114,6 @@ pub fn find(name: &str) -> Option<Document> {
         .find(|skill| skill.name == name || short_name(skill) == name)
 }
 
-/// The frontmatter of a skill, without its fences.
 fn frontmatter(content: &str) -> Option<&str> {
     let rest = content.strip_prefix("---\n")?;
     let end = rest.find("\n---\n")?;
@@ -127,7 +121,6 @@ fn frontmatter(content: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
-/// The text of a document without its frontmatter.
 fn body(content: &str) -> &str {
     match frontmatter(content) {
         Some(frontmatter) => {
@@ -148,8 +141,6 @@ fn description(content: &str) -> String {
         .unwrap_or_default()
 }
 
-/// A skill file that sends the agent to the installed release for the text,
-/// so a copy in a repository never goes stale.
 fn pointer(document: &Document) -> String {
     format!(
         "---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n\nRun `{command}` and follow what it prints. The text comes from the installed `cargo-orckales`, so it matches the release in use.\n\nIf the command is missing, install it: `{INSTALL}`.\n",
@@ -159,8 +150,6 @@ fn pointer(document: &Document) -> String {
     )
 }
 
-/// Writes a pointer for each skill under `root`. A file that exists stays as
-/// it is.
 fn write(root: &Path, claude: bool) -> ExitCode {
     let mut homes = vec![".agents/skills"];
     if claude {

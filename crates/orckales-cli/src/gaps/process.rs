@@ -1,9 +1,7 @@
-//! Child processes that stop when the gap check does.
-
 use std::fs::File;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -15,12 +13,10 @@ use super::protocol::{Stop, reader_gone};
 
 const POLL: Duration = Duration::from_millis(100);
 
-/// What stops a run from outside.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Interrupt {
     Int,
     Term,
-    /// The reader of the output is gone.
     Pipe,
 }
 
@@ -33,7 +29,6 @@ impl Interrupt {
         }
     }
 
-    /// The exit code of a process that this interrupt ended.
     pub fn exit_code(self) -> u8 {
         let signal = match self {
             Interrupt::Int => SIGINT,
@@ -52,7 +47,6 @@ impl Interrupt {
     }
 }
 
-/// The signals that stop a run.
 pub struct Signals {
     interrupt: Arc<AtomicBool>,
     terminate: Arc<AtomicBool>,
@@ -84,7 +78,6 @@ impl Signals {
         None
     }
 
-    /// Stops the run when an interrupt came while no child was polled.
     pub fn check(&self) -> Result<(), Stop> {
         match self.received() {
             Some(interrupt) => Err(Stop::Interrupted(interrupt)),
@@ -93,7 +86,6 @@ impl Signals {
     }
 }
 
-/// A child in its own process group, with its output in the file `log`.
 pub struct Running {
     child: Child,
     ended: bool,
@@ -123,8 +115,6 @@ impl Running {
         })
     }
 
-    /// The exit status when the child has ended. An interrupt ends the
-    /// child's process group and stops the run.
     pub fn poll(&mut self, signals: &Signals) -> Result<Option<ExitStatus>, Stop> {
         if let Some(interrupt) = signals.received() {
             self.stop(interrupt.for_children());
@@ -181,7 +171,6 @@ impl Running {
 }
 
 impl Drop for Running {
-    /// A run that ends early for any reason leaves no child behind.
     fn drop(&mut self) {
         if !self.ended {
             self.stop(Signal::KILL);
@@ -189,11 +178,25 @@ impl Drop for Running {
     }
 }
 
-/// Runs `command` to its end and returns its status and its output.
-pub fn run(command: Command, log: &Path, signals: &Signals) -> Result<(ExitStatus, String), Stop> {
+pub struct Completed {
+    pub status: ExitStatus,
+    pub output: String,
+}
+
+pub fn run(command: Command, log: &Path, signals: &Signals) -> Result<Completed, Stop> {
     let status = Running::start(command, log)?.wait(signals)?;
 
-    Ok((status, read(log)?))
+    Ok(Completed {
+        status,
+        output: read(log)?,
+    })
+}
+
+pub fn output(mut command: Command, signals: &Signals) -> Result<std::io::Result<Output>, Stop> {
+    let output = command.output();
+    signals.check()?;
+
+    Ok(output)
 }
 
 pub fn read(log: &Path) -> Result<String, Stop> {

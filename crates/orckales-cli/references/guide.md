@@ -10,6 +10,8 @@ Orckales is one product: the library crate `orckales-core` and the cargo subcomm
 | The requirements | `cargo orckales docs checklist` |
 | The types, the methods, and the failure messages of the library | `cargo orckales docs api` |
 | The flags, the output, the classes, and the exit codes of the gap check | `cargo orckales docs gaps` |
+| How to write the law block that opens an oracle file | `cargo orckales docs law-block` |
+| The worksheet that takes a few examples to one potential law | `cargo orckales docs law-worksheet` |
 | One example of each model style | `cargo orckales docs model-styles` |
 | A fix for an install, a run, or a probe that goes wrong | `cargo orckales docs problems` |
 | The steps of a task | `cargo orckales skill`, which prints the router skill |

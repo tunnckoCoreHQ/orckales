@@ -5,24 +5,27 @@ use orckales_core::{
 };
 use orckales_weak::prices::by_price;
 
+mod on_purpose {
+    pub const NO_BOUND_ON_THE_WORK_THE_SORT_COUNTS: Option<f64> = None;
+}
+
 struct InOrder;
 
 impl Oracle for InOrder {
     type History = Vec<u64>;
     type Expected = Vec<u64>;
 
-    /// An insertion sort, so that the model shares no code with production.
     fn model(&self, prices: &Vec<u64>, _trace: &Trace) -> Vec<u64> {
-        let mut owed: Vec<u64> = Vec::new();
+        let mut sorted: Vec<u64> = Vec::new();
         for price in prices {
-            let position = owed
+            let position = sorted
                 .iter()
                 .position(|kept| kept > price)
-                .unwrap_or(owed.len());
-            owed.insert(position, *price);
+                .unwrap_or(sorted.len());
+            sorted.insert(position, *price);
         }
 
-        owed
+        sorted
     }
 
     fn driver(&self, prices: &Vec<u64>, observe: &mut Observer) {
@@ -49,9 +52,7 @@ oracle_property!(
             .fixed_seeds(&[1])
             .fixed("a pair in order", vec![1, 3], &[])
             .fixed("a pair out of order", vec![3, 1], &[]),
-        // Weak on purpose: production counts the work of a sort, and no work
-        // bound limits it.
-        work: None,
+        work: on_purpose::NO_BOUND_ON_THE_WORK_THE_SORT_COUNTS,
     }
     .calibrate_trace(
         "the prices as given",

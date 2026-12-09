@@ -16,7 +16,6 @@ node_modules/
 *.cwasm
 *.cwasm.*
 
-# Secrets and local environment.
 .env
 .env.*
 .envrc

@@ -1,46 +1,42 @@
-//! The baseline: the oracle tests of the package with no mutant active.
-
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use orckales_core::evidence::{
-    self, BASELINE_ENV, EVIDENCE_ENV, Outcome, PROTOCOL, PropertyRecord, Record, Route, UnitRecord,
+    self, BASELINE_ENV, EVIDENCE_ENV, Outcome, PROTOCOL, PropertyRecord, Record, UnitRecord,
 };
 
 use super::Run;
 use super::process;
-use super::protocol::{Stop, say, under};
+use super::protocol::{BaselineResult, Line, Output, Stop, Under};
 use super::workspace::Workspace;
 
 pub struct Baseline {
     pub properties: Vec<PropertyRecord>,
     pub units: Vec<UnitRecord>,
-    /// How long the tests ran, in seconds.
     pub seconds: u64,
     pub files: usize,
     pub failed_files: usize,
-    /// The file of the records as JSON lines, which a mutant run reads.
     pub records: PathBuf,
 }
 
 impl Baseline {
-    /// A result that waits for a failing oracle file is provisional.
     pub fn provisional(&self) -> bool {
         self.failed_files > 0
     }
 
-    /// The units of `property` that judge a mutant: they pass with no mutant
-    /// active, and they are not calibrations.
     pub fn judging<'a>(&'a self, property: &'a str) -> impl Iterator<Item = &'a UnitRecord> {
         self.units.iter().filter(move |unit| {
             unit.property == property
                 && unit.outcome == Outcome::Pass
-                && unit.route != Route::Calibration
+                && unit.route.judges_mutants()
         })
     }
 
-    /// The test that holds the property `owner`.
+    pub fn judges(&self, property: &str) -> bool {
+        self.judging(property).next().is_some()
+    }
+
     pub fn test(&self, owner: &str) -> Option<&str> {
         self.properties
             .iter()
@@ -63,15 +59,15 @@ impl Baseline {
 }
 
 pub fn run(run: &Run<'_>) -> Result<Baseline, Stop> {
-    let log = run.out.join("baseline.log");
+    let log = run.out.baseline_log();
     build(run, &log)?;
 
     let started = Instant::now();
-    let output = test(run, &log)?;
+    let output = test_output(run, &log)?;
     let seconds = started.elapsed().as_secs();
 
     let (properties, units) = records(run, &output)?;
-    let records = run.out.join("baseline.jsonl");
+    let records = run.out.baseline_records();
     save(&records, &properties, &units)?;
 
     let mut baseline = Baseline {
@@ -82,7 +78,7 @@ pub fn run(run: &Run<'_>) -> Result<Baseline, Stop> {
         failed_files: 0,
         records,
     };
-    report(&run.workspace, &mut baseline);
+    report(&run.workspace, &mut baseline, run.output);
 
     Ok(baseline)
 }
@@ -92,8 +88,8 @@ fn build(run: &Run<'_>, log: &Path) -> Result<(), Stop> {
     let mut command = run.cargo_test();
     command.arg("--no-run");
 
-    let (status, _) = process::run(command, log, &run.signals)?;
-    if status.success() {
+    let built = process::run(command, log, &run.signals)?;
+    if built.status.success() {
         return Ok(());
     }
 
@@ -106,7 +102,7 @@ fn build(run: &Run<'_>, log: &Path) -> Result<(), Stop> {
     ))
 }
 
-fn test(run: &Run<'_>, log: &Path) -> Result<String, Stop> {
+fn test_output(run: &Run<'_>, log: &Path) -> Result<String, Stop> {
     let mut command = run.cargo_test();
     command
         .arg("--no-fail-fast")
@@ -114,13 +110,11 @@ fn test(run: &Run<'_>, log: &Path) -> Result<String, Stop> {
         .env("PROPTEST_RNG_SEED", run.args.seed.to_string())
         .env_remove(BASELINE_ENV);
 
-    // A failing test is a baseline result, not a broken run.
-    let (_, output) = process::run(command, log, &run.signals)?;
+    let tests = process::run(command, log, &run.signals)?;
 
-    Ok(output)
+    Ok(tests.output)
 }
 
-/// The properties to use and their units.
 fn records(run: &Run<'_>, output: &str) -> Result<(Vec<PropertyRecord>, Vec<UnitRecord>), Stop> {
     let package = &run.workspace.package;
     let chosen = &run.args.properties;
@@ -182,15 +176,14 @@ fn records(run: &Run<'_>, output: &str) -> Result<(Vec<PropertyRecord>, Vec<Unit
 }
 
 fn save(path: &Path, properties: &[PropertyRecord], units: &[UnitRecord]) -> Result<(), Stop> {
-    let lines: Vec<String> = properties
+    let records: Vec<Record> = properties
         .iter()
         .cloned()
         .map(Record::Property)
         .chain(units.iter().cloned().map(Record::Unit))
-        .map(|record| evidence::json(&record))
         .collect();
 
-    std::fs::write(path, lines.join("\n")).map_err(|error| {
+    std::fs::write(path, evidence::baseline_text(&records)).map_err(|error| {
         Stop::failed(
             format!("cannot write {}", path.display()),
             error.to_string(),
@@ -198,9 +191,7 @@ fn save(path: &Path, properties: &[PropertyRecord], units: &[UnitRecord]) -> Res
     })
 }
 
-/// One line for each oracle file, the failures under it, then the line that
-/// decides whether the result is provisional.
-fn report(workspace: &Workspace, baseline: &mut Baseline) {
+fn report(workspace: &Workspace, baseline: &mut Baseline, output: &dyn Output) {
     let files: BTreeSet<&str> = baseline
         .properties
         .iter()
@@ -226,86 +217,65 @@ fn report(workspace: &Workspace, baseline: &mut Baseline) {
                 .iter()
                 .map(|property| baseline.units_of(&property.id).count())
                 .sum();
-            say(
-                "baseline",
-                format!(
-                    "pass {shown}: {} properties, {units} units",
-                    properties.len()
-                ),
-            );
+            output.say(Line::Baseline(BaselineResult::Pass {
+                file: shown,
+                properties: properties.len(),
+                units,
+            }));
             continue;
         }
 
         failed_files += 1;
-        say(
-            "baseline",
-            format!(
-                "fail {shown}: {} of {} properties fail",
-                failing.len(),
-                properties.len()
-            ),
-        );
+        output.say(Line::Baseline(BaselineResult::Fail {
+            file: shown,
+            failing: failing.len(),
+            properties: properties.len(),
+        }));
         for property in failing {
-            report_failures(baseline, property);
+            report_failures(baseline, property, output);
         }
     }
 
     baseline.files = files.len();
     baseline.failed_files = failed_files;
-    match failed_files {
-        0 => say("baseline", format!("all {} oracle files pass", files.len())),
-        failed => say(
-            "baseline",
-            format!(
-                "{failed} of {} oracle files failed (provisional)",
-                files.len()
-            ),
-        ),
-    }
+    output.say(Line::Baseline(BaselineResult::All {
+        failed: failed_files,
+        files: files.len(),
+    }));
 }
 
-fn report_failures(baseline: &Baseline, property: &PropertyRecord) {
+fn report_failures(baseline: &Baseline, property: &PropertyRecord, output: &dyn Output) {
     let failing: Vec<&UnitRecord> = baseline
         .units_of(&property.id)
         .filter(|unit| unit.outcome != Outcome::Pass)
         .collect();
     if failing.is_empty() {
-        under(format!(
-            "failing: {} | no unit ran; its test ended early",
-            property.id
-        ));
-        under(format!(
-            "replay: cargo test -p {} -- --exact {}",
-            property.package, property.test
-        ));
+        output.under(Under::NoUnitRan {
+            property: &property.id,
+        });
+        output.under(Under::Replay(&evidence::replay_command(
+            &property.package,
+            &property.test,
+        )));
     }
 
     for unit in failing {
-        under(format!("failing: {} | {}", property.id, unit.unit));
-        match &unit.law {
-            Some(law) => under(format!("law: {law}")),
-            None => under(format!("failure: {}", outcome_name(unit.outcome))),
+        output.under(Under::Failing {
+            property: &property.id,
+            unit: &unit.unit,
+        });
+        match &unit.outcome {
+            Outcome::Violation { law } => output.under(Under::Law(law)),
+            other => output.under(Under::Failure(other.name())),
         }
         if let Some(detail) = &unit.detail {
-            under(format!("difference: {detail}"));
+            output.under(Under::Difference(detail));
         }
         if let Some(history) = &unit.history {
-            under(format!("counterexample: {history}"));
+            output.under(Under::Counterexample(history));
         }
         if let Some(replay) = &unit.replay {
-            under(format!("replay: {replay}"));
+            output.under(Under::Replay(replay));
         }
-    }
-}
-
-pub fn outcome_name(outcome: Outcome) -> &'static str {
-    match outcome {
-        Outcome::Pass => "pass",
-        Outcome::Violation => "a law violation",
-        Outcome::Driver => "a driver crash",
-        Outcome::Model => "a model crash",
-        Outcome::Reach => "a reach failure",
-        Outcome::Calibration => "a calibration failure",
-        Outcome::Framework => "a framework error",
     }
 }

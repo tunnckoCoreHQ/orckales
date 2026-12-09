@@ -4,6 +4,12 @@ use orckales_core::{
 };
 use orckales_weak::reference::width;
 
+mod on_purpose {
+    use orckales_core::Verdict;
+
+    pub const PASS_WITHOUT_A_WIDTH: Verdict = Verdict::Pass;
+}
+
 struct ReferenceWidth;
 
 impl Oracle for ReferenceWidth {
@@ -18,12 +24,10 @@ impl Oracle for ReferenceWidth {
         observe.observe("width", width(*number));
     }
 
-    // Weak on purpose: a trace with no width passes, so a panic in `width`
-    // breaks no law.
     fn check(&self, _number: &u64, trace: &Trace, expected: &usize) -> Verdict {
         match trace.first("width") {
             Some(width) => differs("width", "width", width, expected),
-            None => Verdict::Pass,
+            None => on_purpose::PASS_WITHOUT_A_WIDTH,
         }
     }
 }

@@ -11,8 +11,8 @@ use super::Run;
 use super::baseline::Baseline;
 use super::classify::{Class, Judged};
 use super::process;
-use super::protocol::{Stop, say};
-use super::subjects::Mutant;
+use super::protocol::{Line, Note, Stop};
+use super::subjects::Subject;
 
 /// How many times the test of one owner ran each line that its coverage has
 /// a record for, by file relative to the package.
@@ -26,7 +26,7 @@ pub fn reclassify(run: &Run<'_>, baseline: &Baseline, judged: &mut [Judged]) -> 
     let owners: BTreeSet<String> = judged
         .iter()
         .filter(|one| one.class == Class::NotObserved)
-        .flat_map(|one| one.mutant.owners.iter().cloned())
+        .flat_map(|one| one.subject.owners.iter().cloned())
         .collect();
     if owners.is_empty() {
         return Ok(());
@@ -42,16 +42,17 @@ pub fn reclassify(run: &Run<'_>, baseline: &Baseline, judged: &mut [Judged]) -> 
     // interrupt is the reason, not a tool that is not installed.
     run.signals.check()?;
     if !installed {
-        say(
-            "note",
-            "cargo-llvm-cov is not installed, so the check cannot tell which not-observed mutants no history reaches; run `cargo install --locked cargo-llvm-cov`",
-        );
+        run.output.say(Line::Note(Note::NoCoverageTool));
         return Ok(());
     }
 
     let mut coverage = BTreeMap::new();
     for (index, owner) in owners.into_iter().enumerate() {
-        let directory = run.out.join("coverage").join((index + 1).to_string());
+        let directory = run
+            .out
+            .path()
+            .join("coverage")
+            .join((index + 1).to_string());
         let Some(hits) = cover(run, baseline, &owner, &directory)? else {
             return Ok(());
         };
@@ -63,9 +64,9 @@ pub fn reclassify(run: &Run<'_>, baseline: &Baseline, judged: &mut [Judged]) -> 
         .iter_mut()
         .filter(|one| one.class == Class::NotObserved)
     {
-        if unreached(&one.mutant, &coverage) {
+        if unreached(&one.subject, &coverage) {
             one.class = Class::Unreached;
-            one.message = Some(message(&one.mutant));
+            one.message = Some(message(&one.subject));
         }
     }
 
@@ -103,22 +104,20 @@ fn cover(
     // that it replaces neither the build of the package nor that of the
     // mutants, and the next run uses it again.
     command
-        .env("CARGO_LLVM_COV_TARGET_DIR", run.build().join("coverage"))
+        .env(
+            "CARGO_LLVM_COV_TARGET_DIR",
+            run.out.shared_build_directory().join("coverage"),
+        )
         .env(EVIDENCE_ENV, "1")
         .env("PROPTEST_RNG_SEED", run.args.seed.to_string())
         .env_remove(BASELINE_ENV);
 
-    let (status, _) = process::run(command, &log, &run.signals)?;
+    let status = process::run(command, &log, &run.signals)?.status;
     let lcov = match std::fs::read_to_string(&report) {
         Ok(lcov) if status.success() => lcov,
         _ => {
-            say(
-                "note",
-                format!(
-                    "the coverage run of `{owner}` failed, so the check cannot tell which not-observed mutants no history reaches; its log is {}",
-                    log.display()
-                ),
-            );
+            run.output
+                .say(Line::Note(Note::CoverageRunFailed { owner, log: &log }));
             return Ok(None);
         }
     };
@@ -164,7 +163,7 @@ fn hits(lcov: &str, package: &Path) -> Hits {
 
 /// Whether no history of the owners of `mutant` reaches its line: the
 /// coverage of every owner has a record for the line, with no hit.
-fn unreached(mutant: &Mutant, coverage: &BTreeMap<String, Hits>) -> bool {
+fn unreached(mutant: &Subject, coverage: &BTreeMap<String, Hits>) -> bool {
     mutant.owners.iter().all(|owner| {
         let hits = coverage
             .get(owner)
@@ -175,7 +174,7 @@ fn unreached(mutant: &Mutant, coverage: &BTreeMap<String, Hits>) -> bool {
     })
 }
 
-fn message(mutant: &Mutant) -> String {
+fn message(mutant: &Subject) -> String {
     let owners: Vec<String> = mutant
         .owners
         .iter()
@@ -205,8 +204,8 @@ DA:9,3
 end_of_record
 ";
 
-    fn mutant(line: u32, owners: &[&str]) -> Mutant {
-        Mutant {
+    fn mutant(line: u32, owners: &[&str]) -> Subject {
+        Subject {
             id: "m00000000".to_string(),
             name: format!("src/fare.rs:{line}:5: replace + with - in fare"),
             file: "src/fare.rs".to_string(),

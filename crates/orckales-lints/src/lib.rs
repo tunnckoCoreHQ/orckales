@@ -59,10 +59,8 @@ declare_lint! {
     "a model or a check that reads a clock, randomness, or the environment"
 }
 
-/// The pass, with what it has learned about each source file so far.
 #[derive(Default)]
 struct OracleFiles {
-    /// Whether the file that starts at a position declares a property.
     declares_property: HashMap<BytePos, bool>,
 }
 
@@ -84,14 +82,11 @@ pub fn register_lints(_session: &Session, lint_store: &mut LintStore) {
     lint_store.register_pre_expansion_lint_pass(Box::new(|| Box::new(OracleFiles::default())));
 }
 
-/// What a line that declares a property starts with.
 const PROPERTY_MACROS: [&str; 2] = ["oracle_property!", "orckales_core::oracle_property!"];
 const TEST_ATTRIBUTES: [&str; 3] = ["test", "rstest", "test_case"];
 const DISABLING_ATTRIBUTES: [&str; 2] = ["ignore", "should_panic"];
 const RAW_MACROS: [&str; 2] = ["proptest", "prop_state_machine"];
 const JUDGING_METHODS: [&str; 3] = ["model", "check", "reached"];
-/// Paths that end in one of these pairs read a clock, sleep, or read the
-/// environment.
 const IMPURE_CALLS: [(&str, &str); 6] = [
     ("Instant", "now"),
     ("SystemTime", "now"),
@@ -192,7 +187,6 @@ impl EarlyLintPass for OracleFiles {
     }
 }
 
-/// Finds the impure calls in the body of a judging method.
 struct Impure<'a, 'b> {
     cx: &'a EarlyContext<'b>,
 }
@@ -215,8 +209,6 @@ impl<'ast> Visitor<'ast> for Impure<'_, '_> {
     }
 }
 
-/// Whether a line of `source` starts with a call of the property macro. A
-/// comment or a doc comment that names the macro does not count.
 fn declares_property(source: &str) -> bool {
     source
         .lines()
@@ -282,7 +274,6 @@ fn report(
 }
 
 impl OracleFiles {
-    /// Whether `span` is in a file that declares a property.
     fn in_oracle_file(&mut self, cx: &EarlyContext<'_>, span: Span) -> bool {
         let file = cx.sess().source_map().lookup_source_file(span.lo());
 

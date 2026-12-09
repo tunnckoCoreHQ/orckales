@@ -1,7 +1,3 @@
-//! `cargo orckales lint`, through the real binary. This test needs the
-//! nightly toolchain of the lints, `cargo-dylint`, and `dylint-link`, so
-//! `cargo test` does not run it: `cargo test -p orckales-cli -- --ignored`.
-
 use std::path::Path;
 use std::process::Command;
 

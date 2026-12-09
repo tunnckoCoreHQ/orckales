@@ -15,11 +15,12 @@ use serde::Deserialize;
 use super::Run;
 use super::baseline::Baseline;
 use super::campaign::{self, Progress};
-use super::classify::{self, Ending, Judged, classify};
+use super::cargo_mutants::Ending;
+use super::classify::{self, Judged, classify};
 use super::journal::Applied;
 use super::process::{self, Running};
 use super::protocol::Stop;
-use super::subjects::Mutant;
+use super::subjects::Subject;
 use super::workspace::Workspace;
 
 /// The start of the id of every authored mutant.
@@ -86,7 +87,7 @@ impl Authored {
 
 /// An authored mutant of the run, with its owners.
 pub struct Placed {
-    pub mutant: Mutant,
+    pub mutant: Subject,
     pub authored: Authored,
     /// The correction, when the mutant has no place in its source.
     pub misplaced: Option<String>,
@@ -235,7 +236,7 @@ pub fn run(
     run: &Run<'_>,
     baseline: &Baseline,
     mutants: Vec<Placed>,
-    progress: &mut Progress,
+    progress: &mut Progress<'_>,
 ) -> Result<(), Stop> {
     for one in mutants {
         run.signals.check()?;
@@ -255,16 +256,16 @@ pub fn run(
 fn judge(
     run: &Run<'_>,
     baseline: &Baseline,
-    mutant: Mutant,
+    mutant: Subject,
     authored: &Authored,
-    progress: &mut Progress,
+    progress: &mut Progress<'_>,
 ) -> Result<Judged, Stop> {
     let package = run.workspace.root.join(&run.workspace.package_dir);
     let place = match authored.place(&package) {
         Ok(place) => place,
         Err(correction) => return Ok(classify::does_not_apply(mutant, correction)),
     };
-    let logs = run.out.join("authored").join(&authored.id);
+    let logs = run.out.path().join("authored").join(&authored.id);
     std::fs::create_dir_all(&logs).map_err(|error| {
         Stop::failed(
             format!("cannot create {}", logs.display()),
@@ -279,7 +280,7 @@ fn judge(
         .collect();
 
     let file = package.join(&authored.source);
-    let applied = Applied::apply(&run.out, &file, place.original, &place.patched)?;
+    let applied = Applied::apply(run.out.path(), &file, place.original, &place.patched)?;
 
     let build_log = logs.join("build.log");
     if !builds(run, &build_log, owners[0], progress)? {
@@ -298,7 +299,7 @@ fn judge(
         let log = logs.join(format!("test-{}.log", index + 1));
         let (ended, seen) = test(run, baseline, owner, &log, progress)?;
 
-        ending = ending.with(ended);
+        ending = campaign::of_every_owner(ending, ended);
         records.extend(seen);
     }
     applied.restore()?;
@@ -312,7 +313,12 @@ fn judge(
 /// modification times whether a build is still good, and a directory that
 /// the copies of cargo-mutants and the package itself share can give the
 /// build of the one for the build of the other.
-fn builds(run: &Run<'_>, log: &Path, owner: &str, progress: &mut Progress) -> Result<bool, Stop> {
+fn builds(
+    run: &Run<'_>,
+    log: &Path,
+    owner: &str,
+    progress: &mut Progress<'_>,
+) -> Result<bool, Stop> {
     let mut command = run.cargo_test();
     command.arg("--no-run");
 
@@ -331,7 +337,7 @@ fn test(
     baseline: &Baseline,
     owner: &str,
     log: &Path,
-    progress: &mut Progress,
+    progress: &mut Progress<'_>,
 ) -> Result<(Ending, Vec<Record>), Stop> {
     let mut command = run.cargo_test();
     command

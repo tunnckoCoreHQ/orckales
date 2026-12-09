@@ -4,16 +4,20 @@ use orckales_core::{
 };
 use orckales_weak::label::label;
 
+mod on_purpose {
+    pub const UPPER_CASE_WHERE_PRODUCTION_WRITES_LOWER_CASE: &str = "PARCEL-";
+}
+
 struct LabelText;
 
 impl Oracle for LabelText {
     type History = u64;
     type Expected = String;
 
-    // Wrong on purpose: production writes the word in lower case, so this
-    // property fails with no mutant active, and it judges no mutant.
     fn model(&self, id: &u64, _trace: &Trace) -> String {
-        format!("PARCEL-{id}")
+        let prefix = on_purpose::UPPER_CASE_WHERE_PRODUCTION_WRITES_LOWER_CASE;
+
+        format!("{prefix}{id}")
     }
 
     fn driver(&self, id: &u64, observe: &mut Observer) {
@@ -51,8 +55,6 @@ oracle_property!(
     )
 );
 
-// Wrong on purpose: an oracle file holds properties only, and `cargo orckales
-// lint` must reject this test.
 #[test]
 fn a_plain_test_in_an_oracle_file() {
     assert_eq!(label(7), "parcel-7");

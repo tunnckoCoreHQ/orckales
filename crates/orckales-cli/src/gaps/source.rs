@@ -1,13 +1,3 @@
-//! What the source of the package says without a build: its functions, the
-//! functions that each one refers to, its probe calls, and the attributes
-//! that hide code from cargo-mutants.
-//!
-//! The reading knows no types. It follows a reference that names its target
-//! by a path: `helper(..)`, `module::helper(..)`, `Self::helper(..)`,
-//! `self.helper(..)`, `Type::new(..)`, and a function passed by name. It
-//! does not follow a method call on a value other than `self`, and it does
-//! not follow a trait object.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -15,15 +5,12 @@ use quote::ToTokens;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
-/// The calls that only report to the oracle. A mutant in one of them
-/// changes no behavior of production.
 const PROBE_CALLS: [&str; 3] = [
     "orckales_core::probe",
     "orckales_core::work::add",
     "orckales_core::work::tick",
 ];
 
-/// Lines of a file, from the first to the last, counted from 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lines {
     pub first: u32,
@@ -47,7 +34,6 @@ impl Lines {
     }
 }
 
-/// A line and a column, both counted from 1, as cargo-mutants counts them.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub struct Position {
     pub line: u32,
@@ -55,28 +41,26 @@ pub struct Position {
 }
 
 impl Position {
+    pub fn counted_from_one(line: u32, column: u32) -> Self {
+        Self { line, column }
+    }
+
     fn of(place: proc_macro2::LineColumn) -> Self {
-        Self {
-            line: place.line as u32,
-            column: place.column as u32 + 1,
-        }
+        let column_counted_from_zero = place.column as u32;
+
+        Self::counted_from_one(place.line as u32, column_counted_from_zero + 1)
     }
 }
 
 #[derive(Debug)]
 pub struct Function {
-    /// The file, relative to the package.
     pub file: String,
-    /// The path in the file, as an `owns` entry writes it: `Memo::get`.
     pub path: String,
     pub lines: Lines,
-    /// The name in the crate: `crate::memo::Memo::get`.
     name: String,
-    /// The names in the crate that its body may refer to.
     refers: Vec<String>,
 }
 
-/// An attribute `mutants::skip` and the lines that it hides.
 #[derive(Debug)]
 pub struct Skip {
     pub file: String,
@@ -95,24 +79,25 @@ struct Probe {
 pub struct Source {
     pub functions: Vec<Function>,
     pub skips: Vec<Skip>,
-    /// The files that are not Rust source as `syn` reads it, each with the
-    /// reason.
     pub unread: Vec<(String, String)>,
     probes: Vec<Probe>,
 }
 
 impl Source {
-    /// Reads every `.rs` file under `src` of the package at `package`, and
-    /// the files `more`, which are relative to the package.
     pub fn read(package: &Path, more: &BTreeSet<&str>) -> Self {
         let mut files: BTreeSet<String> = more.iter().map(|file| file.to_string()).collect();
         collect_files(package, Path::new("src"), &mut files);
 
+        Self::of(files.into_iter().filter_map(|file| {
+            let text = std::fs::read_to_string(package.join(&file)).ok()?;
+
+            Some((file, text))
+        }))
+    }
+
+    pub fn of(texts: impl IntoIterator<Item = (String, String)>) -> Self {
         let mut source = Self::default();
-        for file in files {
-            let Ok(text) = std::fs::read_to_string(package.join(&file)) else {
-                continue;
-            };
+        for (file, text) in texts {
             match syn::parse_file(&text) {
                 Ok(parsed) => Reader::new(&file, &mut source).visit_file(&parsed),
                 Err(error) => source.unread.push((file, error.to_string())),
@@ -122,8 +107,6 @@ impl Source {
         source
     }
 
-    /// The functions that `seeds` reach through the references this reading
-    /// follows, and the seeds themselves.
     pub fn reached(&self, seeds: &BTreeSet<usize>) -> BTreeSet<usize> {
         let mut by_name: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (index, function) in self.functions.iter().enumerate() {
@@ -157,9 +140,6 @@ impl Source {
             .max_by_key(|function| function.lines.first)
     }
 
-    /// Whether the code from `from` to `to` is all inside a call that only
-    /// reports to the oracle. A mutant that replaces a whole function body
-    /// starts at such a call and is not inside it.
     pub fn in_probe(&self, file: &str, from: Position, to: Position) -> bool {
         self.probes
             .iter()
@@ -184,8 +164,6 @@ fn collect_files(package: &Path, directory: &Path, files: &mut BTreeSet<String>)
     }
 }
 
-/// The module that a file is, from its path: `src/lib.rs` is `crate`, and
-/// `src/memo/store.rs` is `crate::memo::store`.
 fn module_of(file: &str) -> Vec<String> {
     let inner = file.strip_prefix("src/").unwrap_or(file);
     let inner = inner.strip_suffix(".rs").unwrap_or(inner);
@@ -200,8 +178,6 @@ fn module_of(file: &str) -> Vec<String> {
     module
 }
 
-/// The `use` items of one module: the names they bring in, and the modules
-/// they bring in whole.
 #[derive(Default)]
 struct Uses {
     names: BTreeMap<String, Vec<String>>,
@@ -252,8 +228,6 @@ impl Uses {
     }
 }
 
-/// `path` from the crate root, when it starts with `crate`, `self`, or
-/// `super`. Another path stays as it is written.
 fn from_root(path: &[String], module: &[String]) -> Vec<String> {
     match path.first().map(String::as_str) {
         Some("self") => [module, &path[1..]].concat(),
@@ -271,7 +245,6 @@ fn from_root(path: &[String], module: &[String]) -> Vec<String> {
     }
 }
 
-/// The function that the reader is in.
 struct Open {
     index: usize,
 }
@@ -279,11 +252,8 @@ struct Open {
 struct Reader<'a> {
     file: &'a str,
     source: &'a mut Source,
-    /// The module, from the crate root, with the inline modules.
     module: Vec<String>,
-    /// The inline modules and the type, as an `owns` entry writes them.
     container: Vec<String>,
-    /// The type of the `impl` or the trait that the reader is in.
     self_type: Option<String>,
     uses: Vec<Uses>,
     open: Vec<Open>,
@@ -302,7 +272,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The names in the crate that `path` may be, seen from this place.
     fn candidates(&self, path: &[String]) -> Vec<String> {
         let Some(first) = path.first() else {
             return Vec::new();
@@ -368,7 +337,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Notes a `mutants::skip` among `attributes`, which hides `span`.
     fn skip(&mut self, attributes: &[syn::Attribute], span: proc_macro2::Span) {
         for attribute in attributes.iter().filter(|one| is_skip(one)) {
             self.note_skip(attribute, Lines::of(span));
@@ -393,7 +361,6 @@ impl<'a> Reader<'a> {
         });
     }
 
-    /// Reads what is inside a type: an `impl` block or a trait.
     fn within_type(&mut self, name: String, last: String, read: impl FnOnce(&mut Self)) {
         let outer = self.self_type.replace(last);
         self.container.push(name);
@@ -405,8 +372,6 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Whether the attribute holds `mutants::skip`, as `#[mutants::skip]` and
-/// `#[cfg_attr(test, mutants::skip)]` do.
 fn is_skip(attribute: &syn::Attribute) -> bool {
     let text: String = attribute
         .meta
@@ -426,7 +391,6 @@ fn segments(path: &syn::Path) -> Vec<String> {
         .collect()
 }
 
-/// The path of a type without its generic parameters, and its last name.
 fn type_names(self_type: &syn::Type) -> Option<(String, String)> {
     match self_type {
         syn::Type::Path(path) => {
@@ -523,11 +487,11 @@ impl<'ast> Visit<'ast> for Reader<'_> {
         self.open.pop();
     }
 
-    /// An attribute inside a function hides the lines of what it is on. The
-    /// reading keeps its own line: the function that holds the line answers.
     fn visit_attribute(&mut self, attribute: &'ast syn::Attribute) {
-        if is_skip(attribute) && !self.open.is_empty() {
-            self.note_skip(attribute, Lines::of(attribute.span()));
+        let inside_a_function = !self.open.is_empty();
+        if is_skip(attribute) && inside_a_function {
+            let its_own_lines = Lines::of(attribute.span());
+            self.note_skip(attribute, its_own_lines);
         }
     }
 
@@ -575,11 +539,12 @@ mod tests {
     use super::*;
 
     fn read(files: &[(&str, &str)]) -> Source {
-        let mut source = Source::default();
-        for (file, text) in files {
-            let parsed = syn::parse_file(text).expect("the sample is Rust");
-            Reader::new(file, &mut source).visit_file(&parsed);
-        }
+        let source = Source::of(
+            files
+                .iter()
+                .map(|(file, text)| (file.to_string(), text.to_string())),
+        );
+        assert_eq!(source.unread, [], "the sample is Rust");
 
         source
     }
@@ -671,7 +636,6 @@ mod tests {
             ("src/fees.rs", "pub fn flat() -> u64 { 0 }\npub fn other() -> u64 { 0 }"),
         ]);
 
-        // `cents` is a method call on a value, which needs a type to follow.
         assert_eq!(
             reached(&source, "src/cart.rs", "total"),
             [
@@ -713,7 +677,6 @@ mod tests {
                 "src/lib.rs#start"
             ]
         );
-        // A trait method without a body is not a function with mutants.
         assert!(
             source
                 .functions
@@ -736,7 +699,6 @@ pub fn push(len: usize, cap: usize) {
 }
 ";
         let source = read(&[("src/lib.rs", text)]);
-        // A place of one character, as the span of an operator is.
         let at = |line, column| {
             let from = Position { line, column };
             let to = Position {
@@ -747,14 +709,11 @@ pub fn push(len: usize, cap: usize) {
             source.in_probe("src/lib.rs", from, to)
         };
 
-        // `len == cap` in the probe call, and `*` in the work count.
         assert!(at(4, 23));
         assert!(at(5, 27));
         assert!(at(6, 5));
-        // A function of another module with the same name is production.
         assert!(!at(7, 22));
         assert!(!at(3, 1));
-        // The body of `push` starts at the probe call and ends after it.
         let body = (
             Position { line: 4, column: 5 },
             Position {

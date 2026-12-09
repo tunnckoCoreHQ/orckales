@@ -1,14 +1,10 @@
-//! What one mutant's run says: which law rejected it, or which kind of gap
-//! it is.
-
 use orckales_core::evidence::{Outcome, Record, Route, UnitRecord};
 use serde::Serialize;
 
-use super::baseline::{Baseline, outcome_name};
-use super::subjects::Mutant;
+use super::baseline::Baseline;
+use super::cargo_mutants::Ending;
+use super::subjects::Subject;
 
-/// The classes of a mutant. Only `Killed` and `Unviable` are not gaps: only
-/// a law's verdict on a route that replays kills a mutant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Class {
@@ -51,65 +47,38 @@ impl Class {
     }
 }
 
-/// A law's verdict against a mutant.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Rejection {
     pub property: String,
     pub law: String,
     pub unit: String,
     pub route: Route,
-    /// The history that the law rejected, as its `Debug` text.
     pub history: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Judged {
     #[serde(flatten)]
-    pub mutant: Mutant,
+    pub subject: Subject,
     pub class: Class,
-    /// Every law verdict against the mutant, in the order the units ran. The
-    /// first one on a route that replays is the first law to reject.
     pub rejections: Vec<Rejection>,
-    /// The one thing to do about a gap.
     pub message: Option<String>,
 }
 
 impl Judged {
-    /// The first law to reject the mutant on a route that replays.
     pub fn first_law(&self) -> Option<&Rejection> {
         self.rejections
             .iter()
-            .find(|rejection| rejection.route != Route::RandomSeed)
+            .find(|rejection| rejection.route.replays())
     }
 }
 
-/// How cargo-mutants says the run of a mutant ended.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Ending {
-    Tested,
-    Timeout,
-    Unviable,
-}
-
-impl Ending {
-    /// How a mutant ended that ended as `self` in the run of one owner and
-    /// as `other` in the run of another.
-    pub fn with(self, other: Ending) -> Ending {
-        match (self, other) {
-            (Ending::Unviable, _) | (_, Ending::Unviable) => Ending::Unviable,
-            (Ending::Timeout, _) | (_, Ending::Timeout) => Ending::Timeout,
-            (Ending::Tested, Ending::Tested) => Ending::Tested,
-        }
-    }
-}
-
-/// What a unit that passes with no mutant active did under the mutant.
 struct Seen<'a> {
     baseline: &'a UnitRecord,
     mutant: Option<&'a UnitRecord>,
 }
 
-pub fn blocked(mutant: Mutant) -> Judged {
+pub fn blocked(mutant: Subject) -> Judged {
     let owners = mutant
         .owners
         .iter()
@@ -121,21 +90,21 @@ pub fn blocked(mutant: Mutant) -> Judged {
     );
 
     Judged {
-        mutant,
+        subject: mutant,
         class: Class::Blocked,
         rejections: Vec::new(),
         message: Some(message),
     }
 }
 
-pub fn excluded(mutant: Mutant) -> Judged {
+pub fn excluded(hidden: Subject) -> Judged {
     let message = format!(
         "Remove the `mutants::skip` attribute at line {}. It hides this code from cargo-mutants, so no mutant of it was judged, and a gap there stays unseen.",
-        mutant.line
+        hidden.line
     );
 
     Judged {
-        mutant,
+        subject: hidden,
         class: Class::Excluded,
         rejections: Vec::new(),
         message: Some(message),
@@ -145,19 +114,24 @@ pub fn excluded(mutant: Mutant) -> Judged {
 /// An authored mutant that has no place in its source, or with which the
 /// package does not build. That is an error of its author, so it is a gap
 /// and not `unviable`. `message` is the correction.
-pub fn does_not_apply(mutant: Mutant, message: String) -> Judged {
+pub fn does_not_apply(mutant: Subject, message: String) -> Judged {
     Judged {
-        mutant,
+        subject: mutant,
         class: Class::DoesNotApply,
         rejections: Vec::new(),
         message: Some(message),
     }
 }
 
-pub fn classify(mutant: Mutant, ending: Ending, records: &[Record], baseline: &Baseline) -> Judged {
+pub fn classify(
+    mutant: Subject,
+    ending: Ending,
+    records: &[Record],
+    baseline: &Baseline,
+) -> Judged {
     if ending == Ending::Unviable {
         return Judged {
-            mutant,
+            subject: mutant,
             class: Class::Unviable,
             rejections: Vec::new(),
             message: None,
@@ -187,19 +161,22 @@ pub fn classify(mutant: Mutant, ending: Ending, records: &[Record], baseline: &B
     let rejections: Vec<Rejection> = seen
         .iter()
         .filter_map(|seen| seen.mutant)
-        .filter(|unit| unit.outcome == Outcome::Violation)
-        .map(|unit| Rejection {
-            property: unit.property.clone(),
-            law: unit.law.clone().unwrap_or_default(),
-            unit: unit.unit.clone(),
-            route: unit.route,
-            history: unit.history.clone(),
+        .filter_map(|unit| {
+            let law = unit.outcome.law()?;
+
+            Some(Rejection {
+                property: unit.property.clone(),
+                law: law.to_string(),
+                unit: unit.unit.clone(),
+                route: unit.route,
+                history: unit.history.clone(),
+            })
         })
         .collect();
     let (class, message) = gap(&seen, &rejections, ending);
 
     Judged {
-        mutant,
+        subject: mutant,
         class,
         rejections,
         message,
@@ -207,10 +184,7 @@ pub fn classify(mutant: Mutant, ending: Ending, records: &[Record], baseline: &B
 }
 
 fn gap(seen: &[Seen<'_>], rejections: &[Rejection], ending: Ending) -> (Class, Option<String>) {
-    if rejections
-        .iter()
-        .any(|rejection| rejection.route != Route::RandomSeed)
-    {
+    if rejections.iter().any(|rejection| rejection.route.replays()) {
         return (Class::Killed, None);
     }
     if let Some(rejection) = rejections.first() {
@@ -256,7 +230,7 @@ fn gap(seen: &[Seen<'_>], rejections: &[Rejection], ending: Ending) -> (Class, O
             "The check `{}` of `{}` failed with {} ({}), and it judges no behavior: state the law that decides the outcome of this input, and let it reject the change.",
             unit.unit,
             unit.property,
-            outcome_name(unit.outcome),
+            unit.outcome.name(),
             unit.detail.as_deref().unwrap_or("no message")
         );
         return (Class::FrameworkError, Some(message));
@@ -265,9 +239,6 @@ fn gap(seen: &[Seen<'_>], rejections: &[Rejection], ending: Ending) -> (Class, O
     survivor(seen)
 }
 
-/// A mutant that every unit passed. A changed trace is an observation that
-/// no law judged; more work for the same trace is a lost shortcut; and the
-/// same trace for the same work is code that no history observes.
 fn survivor(seen: &[Seen<'_>]) -> (Class, Option<String>) {
     let pairs = || {
         seen.iter()
@@ -312,8 +283,6 @@ fn survivor(seen: &[Seen<'_>]) -> (Class, Option<String>) {
     (Class::NotObserved, Some(message))
 }
 
-/// A work bound that accepts the unmodified code and rejects the mutant:
-/// halfway between the two, as a ratio with one decimal.
 fn bound_between(before: u64, after: u64) -> String {
     if before == 0 {
         return "1.0".to_string();
@@ -344,7 +313,6 @@ mod tests {
             unit: name.to_string(),
             route,
             outcome,
-            law: (outcome == Outcome::Violation).then(|| "slug text".to_string()),
             checkpoint: None,
             detail: None,
             history: None,
@@ -356,6 +324,12 @@ mod tests {
         }
     }
 
+    fn rejected_by_slug_text() -> Outcome {
+        Outcome::Violation {
+            law: "slug text".to_string(),
+        }
+    }
+
     fn passing() -> Vec<UnitRecord> {
         vec![
             unit(CAMPAIGN, Route::FixedSeed, Outcome::Pass),
@@ -364,8 +338,6 @@ mod tests {
         ]
     }
 
-    /// The units of a mutant run: the passing ones, with `change` applied to
-    /// the one named `name`.
     fn with(name: &str, change: impl Fn(&mut UnitRecord)) -> Vec<UnitRecord> {
         let mut units = passing();
         change(
@@ -387,7 +359,7 @@ mod tests {
             failed_files: 0,
             records: PathBuf::new(),
         };
-        let mutant = Mutant {
+        let mutant = Subject {
             id: "m00000000".to_string(),
             name: "src/slug.rs:1:1: replace slugify -> String with String::new()".to_string(),
             file: "src/slug.rs".to_string(),
@@ -406,10 +378,7 @@ mod tests {
     fn a_law_verdict_in_a_unit_that_replays_kills() {
         let judged = class_of(
             Ending::Tested,
-            with(CAMPAIGN, |unit| {
-                unit.outcome = Outcome::Violation;
-                unit.law = Some("slug text".to_string());
-            }),
+            with(CAMPAIGN, |unit| unit.outcome = rejected_by_slug_text()),
         );
 
         assert_eq!(judged.class, Class::Killed);
@@ -424,10 +393,7 @@ mod tests {
     fn a_law_verdict_in_the_random_campaign_alone_is_a_gap() {
         let judged = class_of(
             Ending::Tested,
-            with(RANDOM, |unit| {
-                unit.outcome = Outcome::Violation;
-                unit.law = Some("slug text".to_string());
-            }),
+            with(RANDOM, |unit| unit.outcome = rejected_by_slug_text()),
         );
 
         assert_eq!(judged.class, Class::RandomOnlyKill);
@@ -448,8 +414,7 @@ mod tests {
 
         let mut killed = with(CAMPAIGN, crash);
         let fixed = killed.iter_mut().find(|unit| unit.unit == FIXED).unwrap();
-        fixed.outcome = Outcome::Violation;
-        fixed.law = Some("slug text".to_string());
+        fixed.outcome = rejected_by_slug_text();
         assert_eq!(class_of(Ending::Tested, killed).class, Class::Killed);
     }
 
@@ -502,7 +467,6 @@ mod tests {
         let judged = class_of(Ending::Tested, with(CAMPAIGN, |unit| unit.work = 120));
 
         assert_eq!(judged.class, Class::ExtraWork);
-        // Halfway between 1 and the ratio 3.
         assert!(judged.message.unwrap().contains("work: Some(2.0)"));
     }
 

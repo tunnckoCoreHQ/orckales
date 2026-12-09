@@ -26,8 +26,6 @@ pub fn slugify(input: &str) -> String {
     slug
 }
 
-/// Whether `input` is its own slug. It is the fast path of `slugify`, which
-/// then reads no character a second time.
 fn is_slug(input: &str) -> bool {
     !input.starts_with('-')
         && !input.ends_with('-')

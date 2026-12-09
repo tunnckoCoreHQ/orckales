@@ -1,9 +1,7 @@
-//! The property: a law record, the code it answers for, and the parts that
-//! enforce the law.
-
 use std::collections::BTreeSet;
 
-use crate::calibration::{Calibrated, HistoryRef};
+use crate::calibration::Calibrated;
+use crate::evidence;
 use crate::histories::{Histories, Source};
 use crate::oracle::Oracle;
 
@@ -145,7 +143,6 @@ impl<O: Oracle> Property<O> {
 }
 
 impl<O: Oracle> Calibrated<O> {
-    /// The first reason this property cannot run, if any.
     pub(crate) fn problem(&self) -> Option<String> {
         self.record_problem()
             .or_else(|| self.histories_problem())
@@ -164,7 +161,7 @@ impl<O: Oracle> Calibrated<O> {
             if calibration.law.trim().is_empty() {
                 return Some(format!("calibration \"{}\" names no law", calibration.name));
             }
-            if !self.selects(calibration.history) {
+            if calibration.history.select(&self.histories).is_none() {
                 return Some(format!(
                     "calibration \"{}\" selects {:?}, which is not a history of this property",
                     calibration.name, calibration.history
@@ -174,27 +171,10 @@ impl<O: Oracle> Calibrated<O> {
 
         None
     }
-
-    fn selects(&self, history: HistoryRef) -> bool {
-        match (&self.histories.source, history) {
-            (Source::Generated(generated), HistoryRef::Constructed(name)) => generated
-                .constructed
-                .iter()
-                .any(|constructed| constructed.name == name),
-            (Source::Generated(generated), HistoryRef::Fixed(name)) => {
-                generated.fixed.iter().any(|fixed| fixed.name == name)
-            }
-            (Source::Enumerated(list), HistoryRef::Enumerated(index)) => index < list.len(),
-            _ => false,
-        }
-    }
 }
 
 fn owns_entry_is_valid(entry: &str) -> bool {
-    let (file, function) = match entry.split_once('#') {
-        Some((file, function)) => (file, Some(function)),
-        None => (entry, None),
-    };
+    let (file, function) = evidence::owns_entry(entry);
 
     file.ends_with(".rs") && function != Some("")
 }

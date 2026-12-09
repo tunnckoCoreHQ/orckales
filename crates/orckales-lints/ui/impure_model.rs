@@ -21,7 +21,6 @@ impl Oracle for Timed {
         Instant::now().elapsed()
     }
 
-    // The driver runs production, which may read a clock.
     fn driver(&self) -> Duration {
         Instant::now().elapsed()
     }

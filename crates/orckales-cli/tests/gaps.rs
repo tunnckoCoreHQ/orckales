@@ -19,6 +19,8 @@ fn authored_fixture() -> MutexGuard<'static, ()> {
         .unwrap_or_else(|failed| failed.into_inner())
 }
 
+const ENDED_BY_A_READER_THAT_IS_GONE: i32 = 128 + signal_hook::consts::SIGPIPE;
+
 fn fixture(name: &str) -> PathBuf {
     fixture_path(name, "Cargo.toml")
 }
@@ -112,7 +114,6 @@ fn assert_lines(lines: &[String], starts: &[&str]) {
     }
 }
 
-/// The class and the first law of the mutant whose change is `change`.
 fn mutant<'a>(results: &'a serde_json::Value, change: &str) -> &'a serde_json::Value {
     results["mutants"]
         .as_array()
@@ -129,7 +130,6 @@ fn the_gap_check_names_each_weakness_of_the_fixture() {
     let output = gaps(&["--timeout", "8", "--deny-gaps"], out.path());
     let lines = lines(&output);
 
-    // The run completes, and `--deny-gaps` turns its gaps into exit code 1.
     assert_eq!(output.status.code(), Some(1), "{}", lines.join("\n"));
     assert_lines(
         &lines,
@@ -178,7 +178,6 @@ fn the_gap_check_names_each_weakness_of_the_fixture() {
     assert_eq!(results["partial"], false);
     assert!(!lines.iter().any(|line| line.contains("partial")));
 
-    // A law rejects the change, and the result names the law.
     let killed = mutant(&results, "replace fee -> u64 with 0");
     assert_eq!(killed["class"], "killed");
     assert_eq!(killed["rejections"][0]["property"], "parcel-fee");
@@ -195,12 +194,10 @@ fn the_gap_check_names_each_weakness_of_the_fixture() {
         mutant(&results, "replace > with >= in fee")["class"],
         "not-observed"
     );
-    // The driver records `signature`, and no law compares it.
     assert_eq!(
         mutant(&results, "replace signature -> bool with true")["class"],
         "not-judged"
     );
-    // The same prices for the work of a sort, and no work bound.
     let slower = mutant(&results, "replace in_order -> bool with false");
     assert_eq!(slower["class"], "extra-work");
     assert!(
@@ -209,17 +206,14 @@ fn the_gap_check_names_each_weakness_of_the_fixture() {
             .unwrap()
             .contains("Declare `work: Some(")
     );
-    // The check passes a trace with no width, so the panic breaks no law.
     assert_eq!(
         mutant(&results, "replace /= with *= in width")["class"],
         "crashed"
     );
-    // The loop of `width` does not end.
     assert_eq!(
         mutant(&results, "replace > with >= in width")["class"],
         "timeout"
     );
-    // The owner fails with no mutant active.
     let blocked = mutant(&results, "replace label -> String with String::new()");
     assert_eq!(blocked["class"], "blocked");
     assert_eq!(blocked["owners"][0], "label-text");
@@ -312,6 +306,29 @@ fn an_id_that_is_no_owned_mutant_is_refused() {
 }
 
 #[test]
+fn a_source_is_the_same_file_however_its_path_is_written() {
+    let out = tempfile::tempdir().unwrap();
+
+    let output = gaps(&["--source", "./src/label.rs"], out.path());
+    let lines = lines(&output);
+
+    assert_eq!(output.status.code(), Some(0), "{}", lines.join("\n"));
+    assert_lines(
+        &lines,
+        &[
+            "orckales: blocked src/label.rs#label L",
+            "orckales: gap blocked L",
+        ],
+    );
+    assert!(
+        lines
+            .last()
+            .unwrap()
+            .starts_with("orckales: done completed, 2 gaps, report ")
+    );
+}
+
+#[test]
 fn a_package_that_does_not_exist_is_refused() {
     let out = tempfile::tempdir().unwrap();
 
@@ -371,7 +388,6 @@ fn a_package_that_does_not_build_in_the_copy_of_cargo_mutants_is_an_error() {
     let output = gaps_of("outside", &["--deny-gaps"], out.path());
     let lines = lines(&output);
 
-    // Every mutant is unviable there. That is not a result with no gap.
     assert_eq!(output.status.code(), Some(3), "{}", lines.join("\n"));
     assert_lines(
         &lines,
@@ -421,10 +437,6 @@ fn only_the_tests_of_its_owners_judge_a_mutant() {
     };
     let results = read("results.json");
 
-    // With `is_zero` always false, `steps` never ends. Two properties
-    // answer for `is_zero`: the one that owns its file, and the one that
-    // owns `steps`, which calls it. The test of the second runs without
-    // end, and the law of the first still rejects the mutant.
     let endless = mutant(&results, "replace is_zero -> bool with false");
     assert_eq!(
         endless["owners"],
@@ -434,9 +446,6 @@ fn only_the_tests_of_its_owners_judge_a_mutant() {
     assert_eq!(endless["rejections"][0]["property"], "zero-is-zero");
     assert!(!has(&lines, "orckales: gap timeout"));
 
-    // The driver of `twice-doubles` calls `steps` and does not own it, so
-    // its test would not end under that mutant either. Its run of
-    // cargo-mutants, the second of three, holds the mutants of `twice` only.
     let of_twice = read("mutants/2/mutants.out/mutants.json");
     let names: Vec<&str> = of_twice
         .as_array()
@@ -525,8 +534,6 @@ fn a_survivor_in_code_that_no_history_of_its_owners_reaches_is_unreached() {
     assert_eq!(output.status.code(), Some(1), "{}", lines.join("\n"));
 }
 
-/// The gap check with its output in a pipe, and the lines it wrote before
-/// the reader closed the pipe.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_reader_that_goes_away_stops_the_run_and_its_child_processes() {
@@ -535,16 +542,14 @@ fn a_reader_that_goes_away_stops_the_run_and_its_child_processes() {
     let out = tempfile::tempdir().unwrap();
     let mut child = start("weak", &[], out.path());
 
-    // Read one line, as `head -1` does, then close the pipe.
     let mut reader = BufReader::new(child.stdout.take().unwrap());
     let mut first = String::new();
     reader.read_line(&mut first).unwrap();
     drop(reader);
     assert!(first.starts_with("orckales: config "), "{first}");
 
-    // 128 + SIGPIPE, and not the 101 of a panic.
     let status = child.wait().unwrap();
-    assert_eq!(status.code(), Some(141));
+    assert_eq!(status.code(), Some(ENDED_BY_A_READER_THAT_IS_GONE));
 
     // The children of the run name its output directory in their arguments.
     assert_no_process_with(&out.path().to_string_lossy());
@@ -560,8 +565,6 @@ fn ownership_follows_calls_and_hidden_or_probe_only_code_is_named() {
         serde_json::from_str(&std::fs::read_to_string(out.path().join("results.json")).unwrap())
             .unwrap();
 
-    // The property owns `src/cart.rs#total` only. `total` calls `subtotal`
-    // in its file and `round` in another file, so it answers for both.
     for change in [
         "replace total -> u64 with 0",
         "replace subtotal -> u64 with 0",
@@ -573,18 +576,14 @@ fn ownership_follows_calls_and_hidden_or_probe_only_code_is_named() {
         assert_eq!(reached["owners"], serde_json::json!(["cart-total"]));
     }
 
-    // The file of `round` is checked without a `--source`, and a function
-    // there that `total` does not reach has no owner.
     assert_lines(
         &lines,
         &[
             "orckales: note unowned src/money.rs#double L",
-            // The arguments of `work::add` change no behavior.
             "orckales: note 2 mutants of probe-only code are left out",
-            // `tax` is owned through the call, and an attribute hides it.
-            "orckales: excluded src/cart.rs#tax L17 ",
+            "orckales: excluded src/cart.rs#tax L16 ",
             "orckales: legend excluded: ",
-            "orckales: gap excluded L17 ",
+            "orckales: gap excluded L16 ",
         ],
     );
     assert!(
@@ -596,7 +595,6 @@ fn ownership_follows_calls_and_hidden_or_probe_only_code_is_named() {
         "a mutant of a work count was judged"
     );
 
-    // The hidden code is the one gap, and `--deny-gaps` makes it exit code 1.
     assert_eq!(results["counts"]["gaps"], 1);
     assert_eq!(output.status.code(), Some(1), "{}", lines.join("\n"));
 }
@@ -1036,4 +1034,26 @@ fn a_second_run_on_the_same_output_directory_is_refused() {
     let third = gaps(&["--mutants", nothing.to_str().unwrap()], out.path());
     assert_eq!(third.status.code(), Some(2));
     assert_lines(&lines(&third), &["orckales: refused --mutants names "]);
+}
+
+#[test]
+fn a_mutants_toml_of_the_package_takes_no_mutant_out_of_the_check() {
+    let out = tempfile::tempdir().unwrap();
+    let config = fixture("calls").with_file_name(".cargo/mutants.toml");
+    assert_eq!(
+        std::fs::read_to_string(config).unwrap().trim(),
+        r#"exclude_globs = ["src/money.rs"]"#
+    );
+
+    let output = gaps_of("calls", &["--source", "src/money.rs"], out.path());
+    let lines = lines(&output);
+    let results: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.path().join("results.json")).unwrap())
+            .unwrap();
+
+    assert_eq!(output.status.code(), Some(0), "{}", lines.join("\n"));
+    assert_eq!(
+        mutant(&results, "replace round -> u64 with 0")["class"],
+        "killed"
+    );
 }

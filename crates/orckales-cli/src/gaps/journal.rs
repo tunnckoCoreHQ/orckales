@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::protocol::{Stop, say};
+use super::protocol::{Line, Output, StandardOutput, Stop};
 
 pub const FILE: &str = "journal.json";
 /// The journal while it is written. A rename makes it the journal, so a
@@ -99,14 +99,11 @@ impl Drop for Applied {
         }
 
         if let Err(error) = self.put_back() {
-            say(
-                "error",
-                format!(
-                    "cannot restore {}: {error}; the journal {} holds its content, and the next run restores it",
-                    self.file.display(),
-                    self.journal.display()
-                ),
-            );
+            StandardOutput.say(Line::Error(&format!(
+                "cannot restore {}: {error}; the journal {} holds its content, and the next run restores it",
+                self.file.display(),
+                self.journal.display()
+            )));
         }
     }
 }

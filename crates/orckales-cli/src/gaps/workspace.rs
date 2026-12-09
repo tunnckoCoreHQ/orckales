@@ -1,20 +1,18 @@
-//! The package under the gap check and where its files are.
-
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::fmt::Display;
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use serde::Deserialize;
 
 use super::Args;
+use super::process::{self, Signals};
 use super::protocol::Stop;
 
 pub struct Workspace {
     pub root: PathBuf,
     pub target: PathBuf,
     pub package: String,
-    /// The package's directory, relative to the workspace root. It is empty
-    /// for a package at the root.
     pub package_dir: PathBuf,
 }
 
@@ -38,8 +36,8 @@ impl Package {
 }
 
 impl Workspace {
-    pub fn locate(args: &Args) -> Result<Self, Stop> {
-        let metadata = metadata(args)?;
+    pub fn locate(args: &Args, signals: &Signals) -> Result<Self, Stop> {
+        let metadata = metadata(args, signals)?;
         let package = pick(&metadata, args)?;
         let package_dir = package
             .directory()
@@ -60,7 +58,6 @@ impl Workspace {
         })
     }
 
-    /// `cargo`, run from the workspace root.
     pub fn cargo(&self) -> Command {
         let mut command = Command::new(cargo());
         command.current_dir(&self.root);
@@ -68,27 +65,66 @@ impl Workspace {
         command
     }
 
-    /// The path of a workspace file, relative to the package.
+    pub fn package_root(&self) -> PathBuf {
+        self.root.join(&self.package_dir)
+    }
+
     pub fn in_package<'a>(&self, file: &'a str) -> Option<&'a str> {
         let file = Path::new(file).strip_prefix(&self.package_dir).ok()?;
 
         file.to_str()
     }
+
+    pub fn file(&self, written: &str) -> Option<String> {
+        let package = self.package_root();
+        let file = from_package(&package, Path::new(written))?;
+
+        package.join(&file).is_file().then_some(file)
+    }
+
+    pub fn require_file(&self, written: &str, named_by: impl Display) -> Result<String, Stop> {
+        self.file(written).ok_or_else(|| {
+            Stop::refused(
+                format!(
+                    "{named_by} {written}, which is not a file of package {}",
+                    self.package
+                ),
+                "write the path relative to the package, such as src/lib.rs",
+            )
+        })
+    }
+}
+
+fn from_package(package: &Path, written: &Path) -> Option<String> {
+    let inside = written.strip_prefix(package).unwrap_or(written);
+
+    let mut parts: Vec<&str> = Vec::new();
+    for component in inside.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                parts.pop()?;
+            }
+            Component::Normal(part) => parts.push(part.to_str()?),
+            Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+
+    Some(parts.join("/"))
 }
 
 fn cargo() -> OsString {
     std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into())
 }
 
-fn metadata(args: &Args) -> Result<Metadata, Stop> {
+fn metadata(args: &Args, signals: &Signals) -> Result<Metadata, Stop> {
     let mut command = Command::new(cargo());
     command.args(["metadata", "--format-version", "1", "--no-deps"]);
     if let Some(manifest) = &args.manifest_path {
         command.arg("--manifest-path").arg(manifest);
     }
 
-    let output = command
-        .output()
+    let output = process::output(command, signals)?
         .map_err(|error| Stop::refused(format!("cannot run cargo: {error}"), "install cargo"))?;
     if !output.status.success() {
         let reason = String::from_utf8_lossy(&output.stderr);
@@ -109,8 +145,6 @@ fn metadata(args: &Args) -> Result<Metadata, Stop> {
     })
 }
 
-/// The package named with `-p`, or else the one that holds the manifest or
-/// the current directory, or else the only one.
 fn pick<'a>(metadata: &'a Metadata, args: &Args) -> Result<&'a Package, Stop> {
     let names = || {
         metadata
@@ -134,12 +168,11 @@ fn pick<'a>(metadata: &'a Metadata, args: &Args) -> Result<&'a Package, Stop> {
             });
     }
 
-    // The full path first: the parent of a bare `Cargo.toml` is empty.
     let start = match &args.manifest_path {
         Some(manifest) => manifest
             .canonicalize()
             .ok()
-            .and_then(|manifest| manifest.parent().map(Path::to_path_buf)),
+            .and_then(|full_path| full_path.parent().map(Path::to_path_buf)),
         None => std::env::current_dir()
             .ok()
             .and_then(|directory| directory.canonicalize().ok()),
@@ -165,7 +198,7 @@ fn pick<'a>(metadata: &'a Metadata, args: &Args) -> Result<&'a Package, Stop> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use clap::Parser;
 
     use super::*;
@@ -176,14 +209,51 @@ mod tests {
         args: Args,
     }
 
+    pub fn this_package() -> Workspace {
+        let given = Given::parse_from(["gaps", "--manifest-path", "Cargo.toml"]);
+        let signals = Signals::listen().expect("the signals register");
+
+        Workspace::locate(&given.args, &signals).unwrap_or_else(|_| panic!("refused"))
+    }
+
     #[test]
     fn a_manifest_path_with_no_directory_picks_the_package_of_this_directory() {
-        // The tests of a package run in its directory, and the workspace of
-        // this one has more than one package.
-        let given = Given::parse_from(["gaps", "--manifest-path", "Cargo.toml"]);
+        assert_eq!(this_package().package, "orckales-cli");
+    }
 
-        let workspace = Workspace::locate(&given.args).unwrap_or_else(|_| panic!("refused"));
+    #[test]
+    fn a_file_of_the_package_has_one_name_however_it_is_written() {
+        let workspace = this_package();
+        let absolute = workspace.package_root().join("src/main.rs");
 
-        assert_eq!(workspace.package, "orckales-cli");
+        for written in [
+            "src/main.rs",
+            "./src/main.rs",
+            "src/./main.rs",
+            "src//main.rs",
+            "src/gaps/../main.rs",
+            absolute.to_str().expect("the path is text"),
+        ] {
+            assert_eq!(
+                workspace.file(written).as_deref(),
+                Some("src/main.rs"),
+                "{written}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_path_that_is_no_file_of_the_package_has_no_name() {
+        let workspace = this_package();
+
+        for written in [
+            "",
+            "src",
+            "src/nothing.rs",
+            "../orckales-core/src/lib.rs",
+            "/src/main.rs",
+        ] {
+            assert_eq!(workspace.file(written), None, "{written}");
+        }
     }
 }
