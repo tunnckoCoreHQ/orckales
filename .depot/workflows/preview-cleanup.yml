@@ -53,4 +53,4 @@ jobs:
         run: |
           out=$(pnpm exec cf previews delete "pr-${{ github.event.pull_request.number }}" --worker orckales-site --force 2>&1) && status=0 || status=$?
           echo "$out"
-          if [ "$status" -ne 0 ]; then grep -q '10025' <<<"$out"; fi
+          if [ "$status" -ne 0 ]; then grep -q '\[10025\] Preview not found' <<<"$out"; fi

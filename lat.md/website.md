@@ -112,7 +112,7 @@ The job `site` of [[.depot/workflows/ci.yml]] deploys the site. No release of th
 
 Before a deploy, the job runs `pnpm lat` and `pnpm build`. Both commands of `cf` run the Vite build themselves.
 
-A preview upload uses the domains that exist on the Worker and does not apply the domains of the config. The setting `previews: true` of the domain takes effect at the next deploy of production. Cloudflare then creates the wildcard DNS record and certificate `*.orckales.wgw.lol`.
+A preview upload uses the domains that exist on the Worker and does not apply the domains of the config. Only `cf deploy` applies them. The setting `previews: true` makes Cloudflare create the wildcard DNS record and certificate `*.orckales.wgw.lol`.
 
 Cloudflare does not add `X-Robots-Tag: noindex` to a preview on a custom domain, so a Transform Rule adds it. Each page of a preview also has the canonical URL of its page in production, because `deployment.site` in the Blume config is `https://orckales.wgw.lol`.
 

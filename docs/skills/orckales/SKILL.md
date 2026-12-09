@@ -50,7 +50,7 @@ A repository with no oracle starts with explore, then setup. Each later oracle o
 | `cargo orckales docs <name>` | Prints one reference document. |
 | `cargo orckales docs --json` | Prints every reference document as one line of JSON each. With a name, it prints that document only. |
 
-The install lines for the library, `cargo-mutants`, `cargo-llvm-cov`, and the lint tools are under "Install the release" in `cargo orckales skill setup`.
+The install lines for the library, `cargo-llvm-cov`, and the lint tools are under "Install the release" in `cargo orckales skill setup`.
 
 ## Reference documents
 
