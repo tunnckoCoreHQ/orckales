@@ -9,6 +9,15 @@ name: CI
 #   lints    the oracle lints: their own tests on their nightly toolchain,
 #            then `cargo orckales lint` through the real binary.
 #
+# A push to master runs two more jobs once the three pass:
+#
+#   release  Sampo opens or updates the release PR from the pending
+#            changesets. When that PR is merged, it publishes the crates to
+#            crates.io, tags `v<version>`, and creates the GitHub release.
+#   nightly  when the push adds a changeset, it publishes the version of the
+#            release PR as `<version>-nightly.<commit count>`, tags it, and
+#            creates a GitHub prerelease.
+#
 # Three caches keep the jobs fast. sccache keeps every compiled crate in
 # Depot Cache, shared by all jobs and branches. rust-cache keeps the registry
 # and the dependencies in `target`, saved by runs outside pull requests. The
@@ -100,3 +109,83 @@ jobs:
         run: cargo fmt --check && cargo test
       - name: Lint through the real binary
         run: cargo test -p orckales-cli --test lint -- --ignored
+
+  release:
+    needs: [check, test, lints]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: depot-ubuntu-24.04-4
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.depot/actions/setup
+        with:
+          cache: release
+      - uses: bruits/sampo/crates/sampo-github-action@cargo-sampo-github-action-v0.23.1
+        with:
+          cargo-token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          create-github-release: orckales-cli
+          pr-title: "chore: release orckales"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  nightly:
+    needs: [check, test, lints]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: depot-ubuntu-24.04-4
+    concurrency:
+      group: nightly
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      SAMPO_RELEASE_BRANCH: master
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Find the changesets that the push adds
+        id: changesets
+        run: |
+          base='${{ github.event.before }}'
+          git cat-file -e "$base^{commit}" 2> /dev/null || base=HEAD~1
+          added=$(git diff --name-only --diff-filter=A "$base" HEAD -- .sampo/changesets)
+          echo "$added"
+          echo "added=$([ -n "$added" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.changesets.outputs.added == 'true'
+        uses: ./.depot/actions/setup
+        with:
+          cache: nightly
+          tools: sampo@0.26.0
+      - if: steps.changesets.outputs.added == 'true'
+        name: Publish the nightly
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(git rev-list --count HEAD)
+          sampo release
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "orckales-cli") | .version')-nightly.$count"
+          sed -i "0,/^version = \"[^\"]*\"$/s//version = \"$version\"/" Cargo.toml
+          sed -i "s/^orckales-core = { version = \"[^\"]*\"/orckales-core = { version = \"=$version\"/" crates/orckales-cli/Cargo.toml
+          cargo update --workspace
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "chore: nightly $version"
+          git tag "v$version"
+          cargo publish --workspace
+          git push origin "v$version"
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            printf 'Nightly of %s. Install it with:\n\n```sh\ncargo install --locked orckales-cli --version %s\n```\n\n' "$GITHUB_SHA" "$version"
+            awk '/^## /{n++; next} n==1' crates/orckales-cli/CHANGELOG.md
+          } > "$notes"
+          gh release create "v$version" --prerelease --verify-tag --title "v$version" --notes-file "$notes"
