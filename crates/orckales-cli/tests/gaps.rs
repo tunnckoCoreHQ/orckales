@@ -57,7 +57,11 @@ fn command(fixture_name: &str, arguments: &[&str], out: &Path) -> Command {
         .arg(fixture(fixture_name))
         .arg("--out")
         .arg(out)
-        .args(arguments);
+        .args(arguments)
+        // The builds of a run go under its output directory, which is new in
+        // each test. sccache leaves this directory out of its keys, so those
+        // builds hit its cache.
+        .env("SCCACHE_BASEDIRS", out);
 
     command
 }
@@ -127,7 +131,7 @@ fn mutant<'a>(results: &'a serde_json::Value, change: &str) -> &'a serde_json::V
 fn the_gap_check_names_each_weakness_of_the_fixture() {
     let out = tempfile::tempdir().unwrap();
 
-    let output = gaps(&["--timeout", "8", "--deny-gaps"], out.path());
+    let output = gaps(&["--timeout", "4", "--deny-gaps"], out.path());
     let lines = lines(&output);
 
     assert_eq!(output.status.code(), Some(1), "{}", lines.join("\n"));
@@ -430,7 +434,7 @@ fn a_source_that_is_not_a_file_of_the_package_is_refused() {
 fn only_the_tests_of_its_owners_judge_a_mutant() {
     let out = tempfile::tempdir().unwrap();
 
-    let output = gaps_of("scoped", &["--timeout", "8", "--deny-gaps"], out.path());
+    let output = gaps_of("scoped", &["--timeout", "4", "--deny-gaps"], out.path());
     let lines = lines(&output);
     let read = |file: &str| -> serde_json::Value {
         serde_json::from_str(&std::fs::read_to_string(out.path().join(file)).unwrap()).unwrap()
@@ -610,7 +614,7 @@ fn authored_mutants_are_applied_in_place_and_judged_as_the_others() {
 
     let output = gaps_of(
         "authored",
-        &["--mutants", mutants, "--timeout", "8"],
+        &["--mutants", mutants, "--timeout", "4"],
         out.path(),
     );
     let lines = lines(&output);
@@ -755,7 +759,7 @@ fn authored_mutants_are_applied_in_place_and_judged_as_the_others() {
 
     let output = gaps_of(
         "authored",
-        &["--mutants", mutants, "--timeout", "8", "--only", &only],
+        &["--mutants", mutants, "--timeout", "4", "--only", &only],
         out.path(),
     );
     let lines = self::lines(&output);
