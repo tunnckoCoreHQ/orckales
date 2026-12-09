@@ -1,0 +1,12 @@
+[git]
+default_branch = "master"
+# `cargo orckales lint` fetches the lints at the tag `v<version>`.
+short_tags = "orckales-cli"
+tag_unpublished = false
+
+[github]
+repository = "tunnckoCoreHQ/orckales"
+
+[packages]
+ignore_unpublished = true
+fixed = [["cargo/orckales-core", "cargo/orckales-cli"]]
