@@ -1,6 +1,6 @@
 # The orckales-core API
 
-`orckales-core` is the library that oracle files are written with. It re-exports `proptest`, `proptest_state_machine`, and `serde_json`, so an oracle file needs no other dependency.
+`orckales-core` is the library that oracle files are written with. It re-exports `proptest`, `proptest_state_machine`, `serde`, and `serde_json`, so an oracle file needs no other dependency.
 
 ## Add it to a package
 
@@ -172,7 +172,7 @@ Property { .. }
 
 | Method | Wrong answer |
 | --- | --- |
-| `calibrate_trace` | A corrupted copy of the clean trace. The closure returns `None` when nothing applies, which fails the calibration. `Trace::replace` makes the copy. |
+| `calibrate_trace` | A corrupted copy of the clean trace. The closure returns `None` when nothing applies, which fails the calibration. `Trace::replace` or `Trace::new` makes the copy. |
 | `calibrate_driver` | A mutant driver, such as production set up wrongly. The check must reject what it records. A mutant driver that panics rejects nothing. |
 | `with_difference` | Text that the difference of the last calibration's violation must contain. |
 
@@ -226,15 +226,25 @@ Histories::generated(sequences::<Calls>(1..40))
 | Item | Use |
 | --- | --- |
 | `sequences::<M>(size)` | The strategy of the legal sequences of `size` transitions. |
-| `Sequence::new(initial, transitions)` | A sequence written by hand, for a constructed or a fixed history. |
+| `Sequence::new(initial, transitions)` | A sequence written by hand, for a constructed or a fixed history. It owes the preconditions of `M`. |
 | `sequence.initial()` | The initial state. |
 | `sequence.transitions()` | The transitions, for the model. |
 | `sequence.steps()` | The transitions, for the driver. Each one counts as applied when the iterator yields it, so shrinking first drops the ones that never ran. |
+
+`Sequence::new` checks each transition against `M::preconditions`, in the state that the transitions before it lead to. It does not check the initial state. A sequence that breaks a precondition is not a legal history, and no part of the oracle gets it. Its `initial`, `transitions`, and `steps` panic. The runtime then fails the history with `a framework error`, which is no verdict of a law:
+
+```text
+failing: fixed: pop twice (fixed history)
+failure: a framework error
+difference: a sequence written by hand breaks a precondition of its history grammar: transition 3 of 3, Pop, is not legal in the state 0
+counterexample: Sequence { initial: 0, transitions: [Push(4), Pop, Pop] }
+```
 
 ## Observations
 
 ```rust
 observe.observe("slug", value);     // any value that serializes to JSON data
+observe.observe("mean", float(x));  // an f64 that can be NaN or an infinity
 observe.reach("eviction");          // the history entered a declared state
 
 trace.first("slug")                 // Option<&Value>
@@ -242,9 +252,31 @@ trace.at("call")                    // Vec<&Value>, in order
 trace.observations()                // &[Observation { checkpoint, value }]
 trace.replace("slug", wrong)        // Option<Trace>, for a calibration
 trace.reached()                     // Vec<String>
+
+Trace::new(observations)            // Trace, from a Vec<Observation>
+REACH                               // "reach", the checkpoint of observe.reach
 ```
 
 A checkpoint is the named point where the contract owes an observable result. Record public facts only: return values, errors, and the results of public read methods.
+
+`Trace::new(observations)` makes a trace from a list of observations. A calibration needs it for a wrong answer that `Trace::replace` cannot make, because `replace` changes only the first observation at a checkpoint. Copy the clean observations with `trace.observations().to_vec()`, change, add, or remove one, and return `Some(Trace::new(observations))`.
+
+`REACH` is the checkpoint `"reach"`. `observe.reach(state)` records the state there, and `trace.reached()` reads it. Use the constant to read or to corrupt those observations, as in `trace.at(REACH)`. Any text that a driver records at that checkpoint counts as a reported state.
+
+`float(value)` is the data of an `f64`. JSON has no number for NaN or for an infinity, so a plain `f64` records each of them as `null`. `float` records them as the texts `NaN`, `inf`, and `-inf`, and it records every other float as its number, which keeps the sign of zero. Use it for the observed float in the driver and for the owed float in the check. Convert an `f32` with `f64::from`.
+
+A struct or an enum of your own is data when it implements `Serialize`. Derive it from the `serde` that `orckales-core` exports, so the package needs no `serde` dependency of its own. The attribute `#[serde(crate = ..)]` is required. Without it, the derive looks for a crate named `serde` and does not find one.
+
+```rust
+use orckales_core::serde::Serialize;
+
+#[derive(Serialize)]
+#[serde(crate = "orckales_core::serde")]
+struct Seen {
+    key: u8,
+    loaded: bool,
+}
+```
 
 `caught(|| production())` returns `Result<T, String>` with the message of a panic. Use it in a driver when the contract owes a panic, and record the result as an observation. A panic that the driver does not catch is a driver crash, not a verdict.
 
@@ -257,6 +289,8 @@ first.and(|| second)                            // the first violation of a chai
 ```
 
 `differs` attaches both values, and a failure prints them as `observed:` and `owed:`. Compare exact values. A check that needs a relation, such as an order or a bound, computes it and returns `violation(..)` with the difference in words.
+
+`differs` compares a float by its bit pattern, so `0.0` differs from `-0.0`. Every NaN that `float` recorded is equal to every other NaN. Two traces compare by the same rule. `Trace` and `Observation` are equal when their values are the same data. The determinism check uses that comparison, and so does a calibration when it checks that the corrupted trace differs from the clean one.
 
 ## Work and probes
 
@@ -286,7 +320,7 @@ A property runs as units, in this order. Each unit prints one line: `orckales: <
 | `fixed seed <n>` | fixed seed | One campaign of `runs` generated histories for each fixed seed. |
 | `constructed: <name>` | fixed history | The constructed history over each base. Every one must enter its states. |
 | `fixed: <name>` | fixed history | The fixed history. |
-| `random seed` | random seed | One campaign with a new seed, or with `PROPTEST_RNG_SEED`. |
+| `random seed` | random seed | One campaign with a new seed, or with `PROPTEST_RNG_SEED`. It runs `runs` histories, times `ORCKALES_RUNS_MULTIPLIER` when that is set. |
 | `enumerated` | case | Every history of an enumerated source. |
 | `calibration: <name>` | calibration | The clean run, then the wrong answer. |
 | `determinism` | calibration | Sampled histories run twice. The traces and the work counts must be the same. |
@@ -319,5 +353,6 @@ The `failure:` line is a law, `a driver crash`, `a model crash`, `a reach failur
 | Variable | Effect |
 | --- | --- |
 | `PROPTEST_RNG_SEED=<n>` | The seed of the random campaign. A failure of that campaign prints it in its `replay:` line. |
+| `ORCKALES_RUNS_MULTIPLIER=<n>` | A whole number above zero. It multiplies the run budget of the random campaign of every property, for a longer campaign with no code change. A fixed-seed campaign keeps its budget, so it runs the same histories on every run. Any other value fails every property in its `registration` unit. |
 | `ORCKALES_EVIDENCE` | Set by the gap check. Each property writes its records to stderr on lines that start with `orckales-evidence: `. |
 | `ORCKALES_BASELINE` | Set by the gap check in a mutant run. It names the file of baseline records for the work bound. |

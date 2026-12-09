@@ -12,7 +12,7 @@ use super::cargo_mutants::{self, Ending, Finished, TestRun};
 use super::classify::{Class, Judged, classify};
 use super::out::OwnerRunFiles;
 use super::process::{self, Running};
-use super::protocol::{Line, Stop};
+use super::protocol::{Line, Output, Stop};
 use super::subjects::Subject;
 
 const MINIMUM_TIMEOUT: u64 = 20;
@@ -39,26 +39,75 @@ struct Settled {
     records: Vec<Record>,
 }
 
-struct Progress {
-    judged: Vec<Judged>,
+/// The mutants that have a class so far, of all that the run judges: the
+/// mutants of cargo-mutants and the authored mutants count in one total.
+pub struct Progress<'a> {
+    pub judged: Vec<Judged>,
     total: usize,
     started: Instant,
     last_line: Instant,
+    output: &'a dyn Output,
 }
 
-pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Subject>) -> Result<Vec<Judged>, Stop> {
+impl<'a> Progress<'a> {
+    pub fn new(total: usize, output: &'a dyn Output) -> Self {
+        Self {
+            judged: Vec::new(),
+            total,
+            started: Instant::now(),
+            last_line: Instant::now(),
+            output,
+        }
+    }
+
+    /// Keeps the class of one mutant and says its `progress` line.
+    pub fn push(&mut self, one: Judged) {
+        self.last_line = Instant::now();
+        self.output.say(Line::Progress {
+            done: self.judged.len() + 1,
+            total: self.total,
+            judged: &one,
+        });
+
+        self.judged.push(one);
+    }
+
+    /// Says a `busy` line when no line came for a while. `owner` is the
+    /// property whose test runs.
+    pub fn busy(&mut self, owner: &str) {
+        if self.last_line.elapsed() < BUSY_EVERY {
+            return;
+        }
+
+        self.last_line = Instant::now();
+        self.output.say(Line::Busy {
+            done: self.judged.len(),
+            total: self.total,
+            seconds: self.started.elapsed().as_secs(),
+            owner,
+        });
+    }
+}
+
+/// The seconds that the test of one owner may run under a mutant.
+pub fn time_limit(run: &Run<'_>, baseline: &Baseline) -> u64 {
+    run.args
+        .timeout
+        .unwrap_or((baseline.seconds * TIMEOUT_FACTOR).max(MINIMUM_TIMEOUT))
+}
+
+pub fn run(
+    run: &Run<'_>,
+    baseline: &Baseline,
+    mutants: Vec<Subject>,
+    progress: &mut Progress<'_>,
+) -> Result<(), Stop> {
     if mutants.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
 
     let judges = |owner: &str| baseline.judges(owner);
     let owner_runs = owner_runs(&mutants, judges);
-    let mut progress = Progress {
-        judged: Vec::new(),
-        total: mutants.len(),
-        started: Instant::now(),
-        last_line: Instant::now(),
-    };
     let mut tally = Tally::new(mutants, judges);
 
     for (index, owner_run) in owner_runs.iter().enumerate() {
@@ -70,15 +119,15 @@ pub fn run(run: &Run<'_>, baseline: &Baseline, mutants: Vec<Subject>) -> Result<
             )
         })?;
 
-        run_owner(run, baseline, owner_run, &files, &mut tally, &mut progress)?;
+        run_owner(run, baseline, owner_run, &files, &mut tally, progress)?;
     }
 
-    let judged = progress.judged;
+    let judged = &progress.judged;
     if judged.iter().all(|one| one.class == Class::Unviable) {
         require_copy_builds(run, &judged[0].subject)?;
     }
 
-    Ok(judged)
+    Ok(())
 }
 
 fn owner_runs(mutants: &[Subject], judges: impl Fn(&str) -> bool) -> Vec<OwnerRun> {
@@ -142,7 +191,7 @@ impl Tally {
     }
 }
 
-fn of_every_owner(so_far: Ending, next: Ending) -> Ending {
+pub fn of_every_owner(so_far: Ending, next: Ending) -> Ending {
     match (so_far, next) {
         (Ending::Unviable, _) | (_, Ending::Unviable) => Ending::Unviable,
         (Ending::Timeout, _) | (_, Ending::Timeout) => Ending::Timeout,
@@ -156,7 +205,7 @@ fn run_owner(
     owner_run: &OwnerRun,
     files: &OwnerRunFiles,
     tally: &mut Tally,
-    progress: &mut Progress,
+    progress: &mut Progress<'_>,
 ) -> Result<(), Stop> {
     let mut running = Running::start(
         command(run, baseline, owner_run, &files.directory),
@@ -173,24 +222,14 @@ fn run_owner(
             let Some(settled) = tally.add(&owner_run.owner, finished) else {
                 continue;
             };
-            let one = classify(settled.mutant, settled.ending, &settled.records, baseline);
-            progress.last_line = Instant::now();
-            run.output.say(Line::Progress {
-                done: progress.judged.len() + 1,
-                total: progress.total,
-                judged: &one,
-            });
-            progress.judged.push(one);
+            progress.push(classify(
+                settled.mutant,
+                settled.ending,
+                &settled.records,
+                baseline,
+            ));
         }
-        if progress.last_line.elapsed() >= BUSY_EVERY {
-            progress.last_line = Instant::now();
-            run.output.say(Line::Busy {
-                done: progress.judged.len(),
-                total: progress.total,
-                seconds: progress.started.elapsed().as_secs(),
-                owner: &owner_run.owner,
-            });
-        }
+        progress.busy(&owner_run.owner);
 
         let Some(status) = status else {
             continue;
@@ -222,17 +261,12 @@ fn require_copy_builds(run: &Run<'_>, mutant: &Subject) -> Result<(), Stop> {
 }
 
 fn command(run: &Run<'_>, baseline: &Baseline, owner_run: &OwnerRun, directory: &Path) -> Command {
-    let timeout = run
-        .args
-        .timeout
-        .unwrap_or((baseline.seconds * TIMEOUT_FACTOR).max(MINIMUM_TIMEOUT));
-
     let mut command = cargo_mutants::test_run(
         run,
         &TestRun {
             mutants: &owner_run.mutants,
             test: baseline.test(&owner_run.owner),
-            timeout,
+            timeout: time_limit(run, baseline),
             directory,
         },
     );
@@ -260,6 +294,7 @@ mod tests {
             line: 1,
             function: None,
             change: name.to_string(),
+            author: None,
             owners: owners.iter().map(|owner| owner.to_string()).collect(),
         }
     }

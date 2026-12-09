@@ -52,7 +52,7 @@ No requirement here can be met by declaring something out of reach.
 - There are no equivalent mutants. A surviving mutant shows a missing history, observation, law, or work bound, or dead code.
 - An effect that no check observes is an effect that the driver does not record. Record it, or remove the code that causes it.
 - The gap check excludes no owned code. An attribute `#[mutants::skip]` and an exclusion in `.cargo/mutants.toml` remove mutants before the gap check sees them, so each one on owned code is an exit and a finding.
-- A mutant that does not build is `unviable`. It is not a gap.
+- A mutant of cargo-mutants that does not build is `unviable`. It is not a gap. An authored mutant that does not build is `does-not-apply`, which is a gap, so correct the mutant.
 - A gap that nobody can kill or remove is a framework bug. Stop work on it, and report it to the maintainer with the mutant id and the evidence.
 - A mutant that no oracle could possibly detect is invalid. cargo-mutants can make one, and Orckales does not filter it, so report it as a framework bug. The author does not decide that a mutant is invalid, and the label does not close a gap.
 
@@ -126,7 +126,7 @@ No requirement here can be met by declaring something out of reach.
 
 - **Trigger.** An important generated property.
 - **Obligation.** The same property, generators, driver, check, and budget MUST run with fixed seeds and without a seed, and a failure MUST be replayable directly.
-- **Runtime.** Enforced. A generated property runs one campaign for each fixed seed and one random campaign, with the same strategy, check, and run budget. A property with no fixed seed, or with `runs` of 0, is refused. A failure prints a `replay:` line, and the line of the random campaign carries its seed as `PROPTEST_RNG_SEED`. The determinism check fails a property whose history gives two different traces, because a failure of that property would not replay.
+- **Runtime.** Enforced. A generated property runs one campaign for each fixed seed and one random campaign, with the same strategy, check, and run budget. The variable `ORCKALES_RUNS_MULTIPLIER` multiplies the run budget of the random campaign only. A property with no fixed seed, or with `runs` of 0, is refused. A failure prints a `replay:` line, and the line of the random campaign carries its seed as `PROPTEST_RNG_SEED`. The determinism check fails a property whose history gives two different traces, because a failure of that property would not replay.
 - **Lint.** The lint `orckales_raw_proptest` reports `proptest! { }`, `prop_state_machine! { }`, and a hand-made `TestRunner` in an oracle file. Generated tests go through `oracle_property!`, which carries the law record, the calibrations, and reach.
 
 ### ORC-008: Stateful-model minimality
@@ -212,7 +212,7 @@ Each change keeps the purpose of the requirement. No requirement was removed.
 | ORC-004 | A fixed or constructed history may leave the bounds of the grammar, with a line in `limits` | The runtime does not check a hand-written history against the grammar. |
 | ORC-005 | The error `OracleDataError` became a panic in the driver | An observation that is not data panics where the driver records it. |
 | ORC-006 | Every property needs a calibration, and each calibration names its history | The type of `oracle_property!` requires it. |
-| ORC-006 | The outcomes of a mutant are the classes of the gap check, and "unreached path" is gone | The gap check measures no coverage. |
+| ORC-006 | The outcomes of a mutant are the classes of the gap check. For a mutant applied by hand, "unreached path" is gone | The gap check measures coverage, and a run by hand does not. |
 | ORC-007 | The raw campaign APIs are those of proptest | The engine is proptest. |
 | ORC-010 | The `AggregateError` example became separate observations and `Drop` | Rust has no aggregate error type in its standard library. |
 | ORC-015 | A constructed history is a unit of its own, not a part of every campaign | The runtime runs it once over its bases. |

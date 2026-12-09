@@ -52,7 +52,7 @@ Like a fuzzer, an oracle generates many inputs. A fuzzer waits for a crash. An o
 | --- | --- |
 | Property-based testing | proptest generates and shrinks the histories. |
 | Model-based testing | proptest-state-machine generates legal call sequences. |
-| Mutation testing | cargo-mutants makes the mutants that the gap check runs. |
+| Mutation testing | cargo-mutants makes the mutants that the gap check runs. `--mutants` adds the mutants that you write. |
 | Lint | dylint runs the oracle lints. |
 
 ## One complete oracle
@@ -201,6 +201,8 @@ orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1
 ```sh
 cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli
 cargo install --locked cargo-mutants
+cargo install --locked cargo-llvm-cov             # optional: the gap check needs it for the class `unreached`
+rustup component add llvm-tools-preview           # optional: cargo-llvm-cov needs it
 cargo install --locked cargo-dylint dylint-link   # only for `cargo orckales lint`
 ```
 
@@ -214,6 +216,7 @@ Use the same tag for `orckales-core` and for `orckales-cli`. The gap check refus
 | Run one property | `cargo test -p <package> -- --exact <test>` |
 | See the units and the reach counts of a passing test | `cargo test -p <package> -- --nocapture` |
 | Replay a random campaign | `PROPTEST_RNG_SEED=<n> cargo test -p <package> -- --exact <test>` |
+| Run a longer random campaign | `ORCKALES_RUNS_MULTIPLIER=<n> cargo test` |
 | Find the gaps | `cargo orckales gaps -p <package>` |
 | Run the oracle lints | `cargo orckales lint -p <package>` |
 | Print a skill | `cargo orckales skill <name>` |
@@ -415,7 +418,7 @@ Three facts about this grammar:
 
 - The name `ReferenceStateMachine` comes from proptest-state-machine. In Orckales it is the history grammar, not the model. Its state holds only what legality needs. The model of the oracle is a separate function.
 - Shrinking deletes calls from a sequence. The method `preconditions` keeps every shrunk sequence legal, so state there each rule that `transitions` relies on.
-- A sequence written by hand, `Sequence::new(0, vec![Call::Push(4), Call::Pop])`, is not checked against `preconditions`. Check its legality yourself.
+- A sequence written by hand, `Sequence::new(0, vec![Call::Push(4), Call::Pop])`, owes the same `preconditions`. When it breaks one, its history fails with a framework error that names the call, and neither the driver nor the model gets the sequence.
 
 Sequences are sequential. Orckales does not generate concurrent calls.
 
@@ -551,14 +554,14 @@ An observation is stored as JSON data, and `differs` compares that data. Some Ru
 
 | Value | What the data keeps | Record instead, when the law needs the distinction |
 | --- | --- | --- |
-| `f64::NAN` and the infinities | All three become `null`, which also equals `None`. | `value.to_bits()`, or a text form |
-| `-0.0` and `0.0` | They compare equal. | `value.to_bits()` |
+| `f64::NAN` and the infinities | A plain `f64` records all three as `null`, which also equals `None`. | `float(value)`, which records the texts `NaN`, `inf`, and `-inf` |
+| `-0.0` and `0.0` | They differ, because a float is compared by its bit pattern. | When the law permits both zeros, the same zero on both sides, such as `value + 0.0` |
 | An integer and a float | The data `7` differs from `7.0`. | The same type on both sides |
 | `Some(x)` and `x` | They are the same data. `None` is `null`. | A tagged form, such as `json!({ "some": x })` |
 | A `HashSet`, or a list made from a `HashMap` | The order changes from run to run, and the determinism check fails. | A sorted `Vec`, a `BTreeSet`, or a `BTreeMap` |
 | A map whose keys are not text or numbers | It does not serialize, and the driver panics. | A list of pairs |
 
-The crate `orckales-core` exports `serde_json`, with `json!` and `Value`. To record a struct or an enum of your own, build the data with `json!`, or add `serde` with its `derive` feature to the dev-dependencies and derive `Serialize`.
+The crate `orckales-core` exports `serde_json`, with `json!` and `Value`, and `serde`. To record a struct or an enum of your own, build the data with `json!`, or derive `Serialize` from the export. Put `#[derive(orckales_core::serde::Serialize)]` and `#[serde(crate = "orckales_core::serde")]` on the type. The package needs no `serde` dependency of its own.
 
 Work counts and state probes count only on the thread that runs the driver. Work that production does on another thread is not counted.
 
@@ -615,7 +618,7 @@ For a mutant, record its class, not only "killed". The gap check gives one class
 - The owner tests did not end in time (`timeout`).
 - Production panicked, or the test process ended, where no law judged it (`crashed`).
 - Only a framework check failed, such as reach (`framework-error`).
-- Every unit passed (`not-judged`, `extra-work`, or `not-observed`).
+- Every unit passed (`not-judged`, `extra-work`, `not-observed`, or `unreached`).
 
 These outcomes call for different conclusions, and only the first is a kill. If deleting one clause leaves the same obligation enforced elsewhere, survival does not show that the obligation is unnecessary. If an oracle kills a compound change, it may not distinguish each part. For each class and its instruction, run `cargo orckales docs gaps`. For a survivor whose missing history is not obvious, run `cargo orckales docs mutant-gap-search`.
 

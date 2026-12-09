@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Signal, kill_process_group};
 use signal_hook::consts::{SIGINT, SIGPIPE, SIGTERM};
@@ -136,6 +136,30 @@ impl Running {
             if let Some(status) = self.poll(signals)? {
                 return Ok(status);
             }
+        }
+    }
+
+    /// The exit status when the child ends within `limit`. A child that
+    /// runs longer is killed with its process group, and it has no status.
+    /// `waiting` runs after each poll that finds the child running.
+    pub fn wait_within(
+        &mut self,
+        signals: &Signals,
+        limit: Duration,
+        mut waiting: impl FnMut(),
+    ) -> Result<Option<ExitStatus>, Stop> {
+        let started = Instant::now();
+
+        loop {
+            if let Some(status) = self.poll(signals)? {
+                return Ok(Some(status));
+            }
+            if started.elapsed() >= limit {
+                self.stop(Signal::KILL);
+                return Ok(None);
+            }
+
+            waiting();
         }
     }
 

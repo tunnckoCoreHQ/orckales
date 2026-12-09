@@ -1,6 +1,8 @@
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 
 use super::Args;
+use super::journal;
 use super::protocol::Stop;
 use super::workspace::Workspace;
 
@@ -16,16 +18,20 @@ const COPY_CHECK: &str = "copy-check";
 const MUTANTS: &str = "mutants";
 const CARGO_MUTANTS_LOG: &str = "cargo-mutants.log";
 const BUILD: &str = "build";
+const LOCK: &str = "lock";
 
-const FILES_OF_ONE_RUN: [&str; 6] = [
+/// The journal stays until the new run has restored its file, and the lock
+/// stays for the run that holds it.
+const FILES_OF_ONE_RUN: [&str; 7] = [
     RESULTS,
     SUMMARY,
     ERROR_LOG,
     BASELINE_LOG,
     BASELINE_RECORDS,
     COPY_CHECK_LOG,
+    journal::DRAFT,
 ];
-const DIRECTORIES_OF_ONE_RUN: [&str; 2] = [MUTANTS, COPY_CHECK];
+const DIRECTORIES_OF_ONE_RUN: [&str; 4] = [MUTANTS, "authored", COPY_CHECK, "coverage"];
 
 #[derive(Clone)]
 pub struct OutDirectory {
@@ -38,6 +44,8 @@ pub struct OwnerRunFiles {
 }
 
 impl OutDirectory {
+    /// The output directory, locked for this run and without the files of an
+    /// earlier run.
     pub fn prepare(args: &Args, workspace: &Workspace) -> Result<Self, Stop> {
         let out = match &args.out {
             Some(out) => std::path::absolute(out).map_err(|error| {
@@ -56,6 +64,26 @@ impl OutDirectory {
         };
 
         std::fs::create_dir_all(&out).map_err(|error| cannot(&out, error))?;
+        let lock = out.join(LOCK);
+        let held = File::create(&lock).map_err(|error| cannot(&lock, error))?;
+        match held.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                return Err(Stop::refused(
+                    format!(
+                        "another gap check runs with the output directory {}",
+                        out.display()
+                    ),
+                    "wait for that run to end, or give this run a directory of its own with --out",
+                ));
+            }
+            Err(TryLockError::Error(error)) => return Err(cannot(&lock, error)),
+        }
+        // The kernel holds the lock for as long as the file is open, and it
+        // releases the lock when the process ends, in any way. The file stays
+        // open to that end, so no run can leave a lock behind.
+        std::mem::forget(held);
+
         for file in FILES_OF_ONE_RUN {
             let path = out.join(file);
             if path.is_file() {

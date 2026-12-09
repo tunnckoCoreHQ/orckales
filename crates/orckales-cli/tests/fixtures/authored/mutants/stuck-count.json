@@ -1,0 +1,8 @@
+{
+  "id": "stuck-count",
+  "source": "src/fare.rs",
+  "find": "let extra = stops.saturating_sub(1) * STEP;",
+  "replace": "let mut extra = 0;\n    while extra / STEP + 1 != stops {\n        extra += STEP;\n    }",
+  "intent": "the count of the stops never ends for a ride of no stop",
+  "author": "the tests of cargo-orckales"
+}

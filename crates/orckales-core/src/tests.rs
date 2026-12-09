@@ -3,12 +3,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use proptest::prelude::*;
 use proptest_state_machine::ReferenceStateMachine;
+use serde_json::{Value, json};
 
 use crate::evidence::{self, Fnv1a, Outcome, Record, Route, UnitRecord, WORK_BOUND};
 use crate::run::{Settings, Site, execute};
 use crate::{
     Calibrated, Histories, HistoryRef, Law, Observer, Oracle, Property, Sequence, Trace, Verdict,
-    differs, sequences, violation, work,
+    differs, float, sequences, violation, work,
 };
 
 const SITE: Site = Site {
@@ -83,6 +84,7 @@ fn doubling(production: fn(u32) -> u32) -> Calibrated<Doubling> {
 fn settings() -> Settings {
     Settings {
         seed: Some(11),
+        runs_multiplier: None,
         evidence: true,
         baseline: None,
     }
@@ -650,6 +652,7 @@ fn a_mutant_run_with_a_damaged_baseline_is_refused() {
     std::fs::write(&baseline, damaged).unwrap();
     let mutant_run = Settings {
         seed: Some(11),
+        runs_multiplier: None,
         evidence: true,
         baseline: Some(baseline),
     };
@@ -735,6 +738,7 @@ fn a_mutant_that_only_does_more_work_fails_under_the_work_bound() {
     let baseline = baseline_file(&directory, &property);
     let mutant_run = Settings {
         seed: Some(11),
+        runs_multiplier: None,
         evidence: true,
         baseline: Some(baseline),
     };
@@ -964,6 +968,7 @@ fn a_mutant_run_over_a_failing_call_sequence_reports_the_law() {
     let baseline = baseline_file(&directory, &stack_order(false));
     let mutant_run = Settings {
         seed: Some(11),
+        runs_multiplier: None,
         evidence: true,
         baseline: Some(baseline),
     };
@@ -976,6 +981,119 @@ fn a_mutant_run_over_a_failing_call_sequence_reports_the_law() {
             campaign.outcome.law(),
             Some("last in, first out"),
             "{campaign:?}"
+        );
+    }
+}
+
+#[test]
+fn a_float_is_compared_by_its_bit_pattern() {
+    let passes = |actual: Value, expected: Value| {
+        differs("number", "exact", actual, expected) == Verdict::Pass
+    };
+
+    assert!(passes(float(f64::NAN), float(-f64::NAN)));
+    assert!(passes(float(f64::INFINITY), float(f64::INFINITY)));
+    assert!(passes(float(-0.0), float(-0.0)));
+    assert!(passes(json!({ "sum": [-0.0] }), json!({ "sum": [-0.0] })));
+
+    assert!(!passes(float(0.0), float(-0.0)));
+    assert!(!passes(json!({ "sum": [0.0] }), json!({ "sum": [-0.0] })));
+    assert!(!passes(float(f64::NAN), Value::Null));
+    assert!(!passes(float(f64::NAN), float(f64::INFINITY)));
+    assert!(!passes(float(f64::INFINITY), float(f64::NEG_INFINITY)));
+    assert!(!passes(json!(1), json!(1.0)));
+
+    let trace = |zero: f64| {
+        let mut observer = Observer::default();
+        observer.observe("zero", zero);
+
+        observer.into_trace()
+    };
+    assert_eq!(trace(-0.0), trace(-0.0));
+    assert_ne!(trace(0.0), trace(-0.0));
+}
+
+#[test]
+fn a_type_derives_serialize_through_the_export() {
+    #[derive(crate::serde::Serialize)]
+    #[serde(crate = "crate::serde")]
+    struct Seen {
+        key: u8,
+        loaded: bool,
+    }
+    let seen = Seen {
+        key: 4,
+        loaded: true,
+    };
+
+    assert_eq!(
+        differs("seen", "exact", seen, json!({ "key": 4, "loaded": true })),
+        Verdict::Pass
+    );
+}
+
+#[test]
+fn a_sequence_written_by_hand_owes_the_preconditions_of_its_grammar() {
+    let mut property = stack_order(false);
+    property.property.histories = Histories::generated(sequences::<StackCalls>(1..20))
+        .fixed_seeds(&[1])
+        .constructed("pop first", &[], |_| Sequence::new(0, vec![Call::Pop]))
+        .fixed(
+            "push then pop",
+            Sequence::new(0, vec![Call::Push(4), Call::Pop]),
+            &[],
+        )
+        .fixed(
+            "pop twice",
+            Sequence::new(0, vec![Call::Push(4), Call::Pop, Call::Pop]),
+            &[],
+        );
+
+    let units = units(&property, &settings());
+    let failed = failed(&units);
+
+    // The forbidden call reaches neither the driver nor the model, so no law
+    // judges it, and the legal history after it still passes.
+    let names: Vec<&str> = failed.iter().map(|unit| unit.unit.as_str()).collect();
+    assert_eq!(names, ["constructed: pop first", "fixed: pop twice"]);
+    assert!(failed.iter().all(|unit| unit.outcome == Outcome::Framework));
+    assert!(
+        failed[1]
+            .detail
+            .as_deref()
+            .unwrap()
+            .contains("transition 3 of 3, Pop, is not legal in the state 0"),
+        "{:?}",
+        failed[1].detail
+    );
+}
+
+#[test]
+fn the_runs_multiplier_lengthens_the_random_campaign_only() {
+    let multiplied = |text: &str| Settings {
+        runs_multiplier: Some(text.to_string()),
+        ..settings()
+    };
+
+    let longer = units(&doubling(|x| x * 2), &multiplied("3"));
+    assert!(failed(&longer).is_empty(), "{:?}", failed(&longer));
+    assert_eq!(unit(&longer, "random seed").histories, 150);
+    assert_eq!(unit(&longer, "fixed seed 1").histories, 50);
+
+    for text in ["0", "-2", "1.5", "three", ""] {
+        let refused = units(&doubling(|x| x * 2), &multiplied(text));
+
+        assert_eq!(refused.len(), 1);
+        assert_eq!(refused[0].unit, "registration");
+        assert_eq!(refused[0].outcome, Outcome::Framework);
+        assert_eq!(
+            refused[0].detail.as_deref(),
+            Some(
+                format!(
+                    "`ORCKALES_RUNS_MULTIPLIER` is \"{text}\"; it must be a whole number above zero"
+                )
+                .as_str()
+            )
         );
     }
 }

@@ -5,10 +5,18 @@ use serde_json::Value;
 pub const REACH: &str = "reach";
 
 /// One recorded public fact, at the checkpoint where the contract owes it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+/// Two observations are equal when their values are the same data, with a
+/// float as its bit pattern: `0.0` is not `-0.0`.
+#[derive(Clone, Debug, Serialize)]
 pub struct Observation {
     pub checkpoint: String,
     pub value: Value,
+}
+
+impl PartialEq for Observation {
+    fn eq(&self, other: &Self) -> bool {
+        self.checkpoint == other.checkpoint && same(&self.value, &other.value)
+    }
 }
 
 /// The ordered observations of one history.
@@ -99,6 +107,43 @@ pub(crate) fn encode(checkpoint: &str, value: impl Serialize) -> Value {
     match serde_json::to_value(value) {
         Ok(value) => value,
         Err(error) => panic!("observation at \"{checkpoint}\" is not data: {error}"),
+    }
+}
+
+/// The data of a float, for an observation or for a value given to
+/// `differs`. JSON has no number for NaN or for an infinity, and a plain
+/// `f64` records each of them as `null`. This records them as the texts
+/// `NaN`, `inf`, and `-inf`, and every other float as its number, which
+/// keeps the sign of zero.
+pub fn float(value: f64) -> Value {
+    if value.is_finite() {
+        return Value::from(value);
+    }
+
+    Value::String(value.to_string())
+}
+
+/// Whether `left` and `right` are the same data. Two floats are the same when
+/// their bit patterns are, so `0.0` is not `-0.0`.
+pub(crate) fn same(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(left), Value::Number(right)) if left.is_f64() && right.is_f64() => {
+            left.as_f64().map(f64::to_bits) == right.as_f64().map(f64::to_bits)
+        }
+        (Value::Array(left), Value::Array(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right)
+                    .all(|(left, right)| same(left, right))
+        }
+        (Value::Object(left), Value::Object(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .all(|(key, value)| right.get(key).is_some_and(|other| same(value, other)))
+        }
+        _ => left == right,
     }
 }
 

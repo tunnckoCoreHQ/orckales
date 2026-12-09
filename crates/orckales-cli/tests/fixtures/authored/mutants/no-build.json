@@ -1,0 +1,8 @@
+{
+  "id": "no-build",
+  "source": "src/fare.rs",
+  "find": "cents.min(CAP)",
+  "replace": "cents.min(CAP).len()",
+  "intent": "code that does not build",
+  "author": "the tests of cargo-orckales"
+}

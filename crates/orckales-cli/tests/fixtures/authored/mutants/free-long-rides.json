@@ -1,0 +1,8 @@
+{
+  "id": "free-long-rides",
+  "source": "src/fare.rs",
+  "find": "capped(BASE + extra)",
+  "replace": "if stops > 99 { 0 } else { capped(BASE + extra) }",
+  "intent": "a ride of 100 stops or more is free",
+  "author": "the tests of cargo-orckales"
+}

@@ -24,6 +24,8 @@ Nothing is on crates.io. Install from this repository at the tag of the release.
 ```sh
 cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli
 cargo install --locked cargo-mutants
+cargo install --locked cargo-llvm-cov             # optional: the gap check needs it for the class `unreached`
+rustup component add llvm-tools-preview           # optional: cargo-llvm-cov needs it
 cargo install --locked cargo-dylint dylint-link   # only for `cargo orckales lint`
 ```
 
@@ -152,7 +154,8 @@ On a weak suite, each gap has a class and one instruction:
 
 ```text
 orckales: function src/parcel.rs#fee
-orckales: gap not-observed L10 m18e960e2 replace + with * in fee
+orckales: gap not-observed L9 ma6b9fea3 replace > with >= in fee
+orckales: gap unreached L10 m18e960e2 replace + with * in fee
 orckales: function src/parcel.rs#signature
 orckales: gap not-judged L18 m928f6cab replace signature -> bool with true
 orckales: function src/prices.rs#in_order
@@ -162,6 +165,8 @@ orckales: gap timeout L4 md431bf90 replace > with >= in width
 orckales: gap crashed L5 m5aebd4b2 replace /= with *= in width
 orckales: done completed, 18 gaps, report target/orckales/orckales-weak/summary.md
 ```
+
+cargo-mutants makes the mutants. To add a mutant of your own design, write it as a JSON file that names the source file, the text to find, and the text that replaces it, and give the directory of such files with `--mutants <dir>`. The check applies each one in place, judges it as the others, and restores the file. `--only <id>` runs named mutants again, and the output marks such a run as partial.
 
 The exit code is 0 for a completed run, 1 for gaps with `--deny-gaps`, 2 for a refused run, and 3 for a tool error. `cargo orckales docs gaps` documents every flag, line, class, and file.
 
@@ -200,7 +205,6 @@ Tell your agent to run `cargo orckales skill`. It prints the entry skill, which 
 - The gap check runs on Unix systems, and CI tests it on Linux.
 - The gap check builds the package with its default features.
 - Ownership does not follow calls. A helper belongs to a property only when an `owns` entry names its file or its path.
-- The mutants are the ones that cargo-mutants generates. You cannot add a mutant of your own design to a run.
 
 ## License
 

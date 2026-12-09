@@ -131,6 +131,15 @@ impl Source {
         reached
     }
 
+    /// The function that holds `line` of `file`: the innermost one, when a
+    /// function is inside another.
+    pub fn function_at(&self, file: &str, line: u32) -> Option<&Function> {
+        self.functions
+            .iter()
+            .filter(|function| function.file == file && function.lines.holds(line))
+            .max_by_key(|function| function.lines.first)
+    }
+
     pub fn in_probe(&self, file: &str, from: Position, to: Position) -> bool {
         self.probes
             .iter()

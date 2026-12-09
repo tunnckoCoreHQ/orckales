@@ -189,7 +189,7 @@ If you cannot find a witness, look for a simpler representation before you add m
 
   // In the oracle: `type History = Sequence<Pushes>;`
   // In the property: `histories: Histories::generated(sequences::<Pushes>(1..20))`
-  // By hand, for a constructed or a fixed history:
+  // By hand, for a constructed or a fixed history, inside the preconditions:
   // `Sequence::new(Pushes { capacity: 1 }, vec![1, 2])`
   ```
 
@@ -223,6 +223,7 @@ If you cannot find a witness, look for a simpler representation before you add m
 - **Start `runs` at its default of 100** for a fast driver, and set `.runs(25)` to `.runs(50)` for a slow one.
 - **Keep it fast.** The gap check builds the package and runs the tests of the owning properties once for each mutant, so oracle time multiplies. Aim for each oracle file to finish in a few seconds in a normal run. Lower `runs` before you remove a dimension.
 - **Read the reach counts.** `cargo test -p <package> -- --exact <test> --nocapture` prints one line per unit, with how many histories entered each state. If a measured state is rare, add a constructed history or change the strategy's weights. Do not only add runs.
+- **Run a longer random campaign with `ORCKALES_RUNS_MULTIPLIER=<n> cargo test`**, locally or on a schedule. Do not raise `runs` in the file for it. The variable multiplies the run budget of the random campaign only, so each fixed-seed campaign runs the same histories as before.
 - **Lowering `runs` or `bases`, removing a fixed seed, or removing a constructed history is a weakening.** Give its reason in the change.
 
 Techniques are in the guide's part on histories.
@@ -232,7 +233,7 @@ Techniques are in the guide's part on histories.
 - **The driver** calls the real production entry point and records public observations with `observe.observe(checkpoint, value)`.
   - It observes the contract's return values, `Err` results included.
   - It records a panic that the contract owes or forbids as an observation, with `caught`. A panic that escapes the driver cuts the trace short. The check then judges the cut trace, and when no law rejects it, the failure is a driver crash, which is no law's verdict. Under the gap check, a mutant that only crashes is a gap.
-  - It records data. A value must serialize to JSON data, or the driver panics. Use primitives, strings, tuples, `Option`, `Vec`, and `orckales_core::serde_json::json!`. JSON data loses some distinctions: `NaN` becomes `null`, `-0.0` equals `0.0`, and the integer `1` differs from the float `1.0`. When a law is about one of them, observe the bits (`value.to_bits()`) or the text.
+  - It records data. A value must serialize to JSON data, or the driver panics. Use primitives, strings, tuples, `Option`, `Vec`, and `orckales_core::serde_json::json!`. A plain `f64` records `NaN` and the infinities as `null`, so record a float that can be one of them with `orckales_core::float(value)`, in the driver and in the check. A float is compared by its bit pattern, so `0.0` differs from `-0.0`, and the integer `1` differs from the float `1.0`.
   - It finishes the work it starts before it returns. Work counts and probes count only on the thread that runs the driver, so drive production on that thread.
   - It bounds its own work by a count, never by the clock, and records a passed bound as an observation, so that a law rejects a run that does not end.
   - It never sleeps and never reads the clock. Give production a clock or an event source that the driver controls. Every property runs a determinism check, which fails unless the same history gives the same trace and the same work twice.
@@ -340,11 +341,12 @@ Run the gap check on the owned code as step 7 of `cargo orckales skill setup` sa
 
 - **There are no equivalent mutants.** A surviving mutant shows a missing history, observation, or law, or it shows dead code.
 - **There are no exclusions.** `#[mutants::skip]`, an exclusion in `.cargo/mutants.toml`, and a narrowed `owns` list that drops code with a gap are exits.
+- **`unreached`** is code that no history of its owners runs. Add the missing dimension to the history grammar, or add a constructed history that reaches the code. The gap check gives this class only when `cargo-llvm-cov` is installed. Without it, such a mutant is `not-observed`.
 - **`not-observed`** is an effect that the driver does not record, or one that no history makes different. A changed condition can still lead to the same result when both branches agree on every generated input. Then add a history where they diverge. Otherwise, record the effect.
 - **`not-judged`** is an observation that changed while every check accepted it. Make a law reject it. If the mutant only moved production to another member of an allowed set, it is an allowed alternative. Report it with its id, the clause, and the history, apart from the kills. Do not strengthen the law or change production to kill it. The developer decides whether that blocks the work.
 - **`extra-work` is a fast path.** The change gives the same results for more work. Keep the shortcut, and declare the bound that the directive names, `work: Some(ratio)` on the property, which kills the mutant under the law `work bound`.
 - **A lost fast path is `not-observed` until production counts the work.** The bound compares counts, so production must count the work that the shortcut saves, with `orckales_core::work::tick()` on the slow path. That needs `orckales-core` in the production dependencies, so ask the developer first. A declared bound over histories that count no work fails the property.
-- **`random-only-kill`** means a law rejected the mutant only in the random campaign. The grammar can reach the case, and no history that replays does. Add a constructed history or a grammar dimension that reaches it, or keep the counterexample as a `.fixed(...)` history. The counterexample is in that mutant's log under `mutants/<n>/mutants.out/log/` in the report directory, in the `history` field of the `orckales-evidence:` line of the `random seed` unit.
+- **`random-only-kill`** means a law rejected the mutant only in the random campaign. The grammar can reach the case, and no history that replays does. Add a constructed history or a grammar dimension that reaches it, or keep the counterexample as a `.fixed(...)` history. The counterexample is in that mutant's log in the report directory, under `mutants/<n>/mutants.out/log/`, or under `authored/<id>/` for an authored mutant, in the `history` field of the `orckales-evidence:` line of the `random seed` unit.
 - **`crashed`** means production panicked, or the test process ended, where no law judged it. Record the panic with `caught`, and state the law that decides the outcome of that input.
 - **`framework-error`** means only a framework check failed, such as reach. It judges no behavior. A mutant in a `probe` argument that production does not branch on ends here, so give the probe the value that production branches on.
 - **`timeout`** means the owner tests did not end in time. Bound the driver's work by a count, and let a law reject the passed bound.
@@ -358,12 +360,13 @@ Run the gap check on the owned code as step 7 of `cargo orckales skill setup` sa
 - **A mutant that no oracle could possibly detect is an invalid mutant.** The gap check must not produce it, so it is a framework bug. Report it the same way. You do not decide that a mutant is invalid, and the label does not close its gap.
 - **Validity follows the types.** A mutant is judged over the domain that the Rust types admit, so `u32` includes `0` and `u32::MAX`, and `f64` includes `NaN`. A narrower domain stated only in the law's prose does not make a mutant invalid. Cover the type's whole domain, or narrow the type, for example with `NonZeroUsize`.
 - **Never write "equivalent" or "needs a maintainer's decision" in your report.** For a survivor you cannot kill, give the histories you tried and what they showed, and follow its directive.
-- **Few mutants are weak evidence.** cargo-mutants chooses the mutants, and none can be written by hand. If it generates few mutants for an owned function, or none on a law's decisions, add calibrations with a mutant driver for the wrong implementations that the laws must reject, and say in the evidence that the gap check judged little there.
+- **Few mutants are weak evidence.** cargo-mutants chooses its mutants. If it generates few mutants for an owned function, or none on a law's decisions, write the wrong implementations that the laws must reject yourself: as authored mutants for the gap check, with `--mutants <dir>` and step 2 of `cargo orckales docs mutant-gap-search`, or as calibrations with a mutant driver. Say in the evidence that cargo-mutants judged little there.
+- **`does-not-apply`** means the check did not run an authored mutant: its `find` text has no single place in its source, or the package does not build with it. Correct the mutant, and run it again.
 - **Three or more gaps in one function** fire the design grammar trigger (step 1). Stop, read the card, and write its parts list for that function before you add a history. Adding histories first is the shortcut "Skipped design grammar".
 
 Use the mutant gap search card, `cargo orckales docs mutant-gap-search`, for a survivor whose missing history is not obvious.
 
-While you iterate, narrow the run with `--source <file>` or `--property <id>`. A narrowed run is partial, so finish with a full check.
+While you iterate, narrow the run with `--only <id>`, `--source <file>`, or `--property <id>`. A narrowed run is partial, and its output says so. Finish with a full check.
 
 ## 9. Report the evidence
 

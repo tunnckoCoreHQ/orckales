@@ -26,7 +26,7 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 
 **The compiler says `expected Calibrated<_>, found Property<...>`.** The property has no calibration. Add `.calibrate_trace(...)` or `.calibrate_driver(...)` after the `Property { ... }` value.
 
-**The compiler says that the trait bound `Serialize` is not satisfied.** An observation, or a value given to `differs`, is a type of your own. Build the data with `orckales_core::serde_json::json!`, or add `serde` with its `derive` feature to the dev-dependencies and derive `Serialize`. The crate `orckales-core` exports `serde_json`, not `serde`.
+**The compiler says that the trait bound `Serialize` is not satisfied.** An observation, or a value given to `differs`, is a type of your own. Build the data with `orckales_core::serde_json::json!`, or derive `Serialize` from the export of `orckales-core`. Put `#[derive(orckales_core::serde::Serialize)]` and `#[serde(crate = "orckales_core::serde")]` on the type. Without that attribute, the compiler says that it cannot find the crate `serde`.
 
 **The package has only a binary target.** A file under `tests/` cannot import from a binary. Make the oracle file a test module inside the crate: `src/<name>_oracle.rs`, declared in `src/main.rs` with `#[cfg(test)] mod <name>_oracle;`. It then sees private items, so keep the model away from them, and tell the developer. Moving the logic into a library target is a production change, and the developer decides it.
 
@@ -57,6 +57,8 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 
 **A failure says `the campaign stopped`.** The strategy rejected too many values, for example in a `prop_filter`. Build legal values directly, so that the strategy rejects none.
 
+**A failure says that a sequence written by hand breaks a precondition.** A `Sequence::new(..)` of a constructed or a fixed history holds a call that the `preconditions` of its `ReferenceStateMachine` forbid in that state. The `difference:` line names the transition and the state. Correct the sequence, or correct `preconditions` when the contract permits the call. This is setup, not a finding.
+
 **A failure says that `work` is declared, but no history counted any work.** Call `orckales_core::work::tick()` where production does the work that the bound limits. Work counts only on the thread that runs the driver, and the same holds for a state probe.
 
 **A passing test prints no `orckales:` lines.** The test runner hides the output of a passing test. Run `cargo test -p <package> -- --nocapture`.
@@ -73,7 +75,11 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 
 **A mutant is `timeout`.** The tests of its owners did not end within the limit, which is 5 times the time of the baseline and at least 20 seconds. If production does not end under the mutant, make the driver bound its run and record that the run did not end, so that a law rejects it. If the tests are only slow, give a longer limit with `--timeout <seconds>`.
 
-**The run takes too long.** Each mutant runs the tests of its owners once. Check one production file with `--source <file>`, check with one property with `--property <id>`, or run more mutants at a time with `--jobs <n>`. Finish with a run without `--source` and `--property`. Keep every history and every state. Lower `runs` before you remove a dimension of the grammar, and give the reason, because a lower budget is a weakening.
+**A mutant is `does-not-apply`.** The check did not run an authored mutant. Its `find` text does not occur exactly once in its `source`, its `source` is no file of the package, or the package does not build with its `replace` text. The message of the gap says which, and a build error is in `authored/<id>/build.log` in the report directory. Correct the file of the mutant, and run it again with `--only authored:<id>`.
+
+**A source file still holds an authored mutant after a run.** The system killed the run before it restored the file. Run the gap check again with the same `--out`. It restores the file first and prints a `note restored` line. The original content is in `journal.json` in the report directory.
+
+**The run takes too long.** Each mutant runs the tests of its owners once. Run named mutants again with `--only <id>`, check one production file with `--source <file>`, check with one property with `--property <id>`, or run more mutants at a time with `--jobs <n>`. A run with `--only`, `--source`, or `--property` is partial, and its output says so. Finish with a run without them. Keep every history and every state. Lower `runs` before you remove a dimension of the grammar, and give the reason, because a lower budget is a weakening.
 
 **A `note` line says `unowned`.** A file that the run checked has code that no property owns, so nothing judged its mutants. Add that code to the `owns` list of the property whose law covers it, or report it as outside the oracle.
 

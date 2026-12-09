@@ -16,8 +16,10 @@ pub enum Class {
     NotJudged,
     ExtraWork,
     NotObserved,
+    Unreached,
     Blocked,
     Excluded,
+    DoesNotApply,
     Unviable,
 }
 
@@ -32,8 +34,10 @@ impl Class {
             Class::NotJudged => "not-judged",
             Class::ExtraWork => "extra-work",
             Class::NotObserved => "not-observed",
+            Class::Unreached => "unreached",
             Class::Blocked => "blocked",
             Class::Excluded => "excluded",
+            Class::DoesNotApply => "does-not-apply",
             Class::Unviable => "unviable",
         }
     }
@@ -102,6 +106,18 @@ pub fn excluded(hidden: Subject) -> Judged {
     Judged {
         subject: hidden,
         class: Class::Excluded,
+        rejections: Vec::new(),
+        message: Some(message),
+    }
+}
+
+/// An authored mutant that has no place in its source, or with which the
+/// package does not build. That is an error of its author, so it is a gap
+/// and not `unviable`. `message` is the correction.
+pub fn does_not_apply(mutant: Subject, message: String) -> Judged {
+    Judged {
+        subject: mutant,
+        class: Class::DoesNotApply,
         rejections: Vec::new(),
         message: Some(message),
     }
@@ -351,6 +367,7 @@ mod tests {
             function: Some("slugify".to_string()),
             change: "replace slugify -> String with String::new()".to_string(),
             owners: vec!["slug-text".to_string()],
+            author: None,
         };
         let records: Vec<Record> = units.into_iter().map(Record::Unit).collect();
 

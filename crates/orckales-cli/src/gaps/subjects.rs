@@ -1,9 +1,11 @@
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use orckales_core::evidence::Fnv1a;
 use serde::Serialize;
 
 use super::Run;
+use super::authored::{Authored, ID_PREFIX, Placed};
 use super::baseline::Baseline;
 use super::cargo_mutants::{self, Listed};
 use super::ownership::{self, Ownership, Place};
@@ -15,13 +17,21 @@ const ID_OF_HIDDEN_CODE: char = 'x';
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Subject {
+    /// For an authored mutant it is `authored:` and the id that its file gives.
     pub id: String,
+    /// An authored mutant has its id here.
     pub name: String,
     pub file: String,
+    /// The line of the change. It is 0 for an authored mutant that has no
+    /// place in its file.
     pub line: u32,
     pub function: Option<String>,
+    /// For an authored mutant it is the intent.
     pub change: String,
     pub owners: Vec<String>,
+    /// Who wrote an authored mutant.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
 }
 
 impl Subject {
@@ -45,7 +55,12 @@ impl Subject {
 
 #[derive(Default)]
 pub struct Subjects {
+    /// Mutants of cargo-mutants that at least one passing unit of an owner
+    /// judges.
     pub judged: Vec<Subject>,
+    /// Authored mutants that at least one passing unit of an owner judges,
+    /// and those that have no place in their source.
+    pub authored: Vec<Placed>,
     pub blocked: Vec<Subject>,
     pub unowned: Vec<Subject>,
     pub excluded: Vec<Subject>,
@@ -77,7 +92,11 @@ struct Checked<'a> {
     ownership: &'a Ownership<'a>,
 }
 
-pub fn collect(run: &Run<'_>, baseline: &Baseline) -> Result<Subjects, Stop> {
+pub fn collect(
+    run: &Run<'_>,
+    baseline: &Baseline,
+    authored: &[Authored],
+) -> Result<Subjects, Stop> {
     let workspace = &run.workspace;
     let entries = ownership::entries(&baseline.properties, workspace)?;
 
@@ -100,11 +119,59 @@ pub fn collect(run: &Run<'_>, baseline: &Baseline) -> Result<Subjects, Stop> {
 
         Some((listed, file))
     });
-    let subjects = checked.sort(in_the_package, |owner| baseline.judges(owner));
+    let judges = |owner: &str| baseline.judges(owner);
+    let mut subjects = checked.sort(in_the_package, judges);
+
+    // An authored mutant is in the run unless `--source` names other files.
+    // Its file may hold no owned code, and then the mutant is unowned.
+    let chosen = |file: &str| run.args.sources.is_empty() || files.contains(file);
+    for one in authored.iter().filter(|one| chosen(&one.source)) {
+        let placed = placed(one, &workspace.package_root(), &source, &ownership);
+        let judged = placed.mutant.judging_owners(&judges).next().is_some();
+        if placed.misplaced.is_some() || judged {
+            subjects.authored.push(placed);
+        } else if placed.mutant.owners.is_empty() {
+            subjects.unowned.push(placed.mutant);
+        } else {
+            subjects.blocked.push(placed.mutant);
+        }
+    }
 
     checked.note_paths_without_a_mutant(&subjects, run.output);
+    if !run.args.only.is_empty() {
+        keep_only(&run.args.only, &mut subjects)?;
+    }
 
     Ok(subjects)
+}
+
+/// Leaves in `subjects` the mutants that `--only` names, and nothing else:
+/// the run is about them, so it has no word on unowned or probe-only code.
+fn keep_only(only: &[String], subjects: &mut Subjects) -> Result<(), Stop> {
+    let ids: BTreeSet<&str> = subjects
+        .judged
+        .iter()
+        .chain(&subjects.blocked)
+        .chain(&subjects.excluded)
+        .chain(subjects.authored.iter().map(|placed| &placed.mutant))
+        .map(|mutant| mutant.id.as_str())
+        .collect();
+    if let Some(unknown) = only.iter().find(|id| !ids.contains(id.as_str())) {
+        return Err(Stop::refused(
+            format!("--only names \"{unknown}\", which is no owned mutant of the selected files"),
+            "name an id that a `gap` line or results.json prints, such as m1a2b3c4d or authored:<id>; an authored mutant needs --mutants too",
+        ));
+    }
+
+    let named = |mutant: &Subject| only.contains(&mutant.id);
+    subjects.judged.retain(named);
+    subjects.blocked.retain(named);
+    subjects.excluded.retain(named);
+    subjects.authored.retain(|placed| named(&placed.mutant));
+    subjects.unowned.clear();
+    subjects.probe_only = 0;
+
+    Ok(())
 }
 
 fn checked_files(run: &Run<'_>, ownership: &Ownership<'_>) -> Result<BTreeSet<String>, Stop> {
@@ -165,6 +232,7 @@ impl Checked<'_> {
             function: listed.function.clone(),
             change: listed.change().to_string(),
             owners: owners.into_iter().map(str::to_string).collect(),
+            author: None,
         }
     }
 
@@ -185,6 +253,7 @@ impl Checked<'_> {
                     function: hidden.function.map(str::to_string),
                     change: "`mutants::skip` hides this code from the check".to_string(),
                     owners: hidden.owners.into_iter().map(str::to_string).collect(),
+                    author: None,
                 })
             })
             .collect()
@@ -209,6 +278,41 @@ impl Checked<'_> {
                 path: entry.path.unwrap_or_default(),
             }));
         }
+    }
+}
+
+/// The authored mutant `one` as a mutant of the run. Its place is the one
+/// occurrence of its `find` text, and its owners are the owners of the
+/// function there, as for a mutant of cargo-mutants.
+fn placed(one: &Authored, package: &Path, source: &Source, ownership: &Ownership<'_>) -> Placed {
+    let place = one.place(package);
+    let line = place.as_ref().map_or(0, |place| place.line);
+    let function = source
+        .function_at(&one.source, line)
+        .map(|function| function.path.clone());
+    let owners = match place {
+        Ok(_) => ownership.owners(&Place {
+            file: &one.source,
+            line,
+            function: function.as_deref(),
+        }),
+        Err(_) => BTreeSet::new(),
+    };
+    let id = format!("{ID_PREFIX}{}", one.id);
+
+    Placed {
+        mutant: Subject {
+            id: id.clone(),
+            name: id,
+            file: one.source.clone(),
+            line,
+            function,
+            change: one.intent.clone(),
+            owners: owners.into_iter().map(str::to_string).collect(),
+            author: Some(one.author.clone()),
+        },
+        authored: one.clone(),
+        misplaced: place.err(),
     }
 }
 

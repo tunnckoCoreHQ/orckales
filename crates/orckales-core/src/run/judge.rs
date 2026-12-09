@@ -4,6 +4,7 @@ use std::panic::{self, AssertUnwindSafe};
 use crate::ambient;
 use crate::histories::Histories;
 use crate::oracle::Oracle;
+use crate::sequence;
 use crate::trace::{Observer, Trace, panic_text};
 use crate::verdict::Verdict;
 
@@ -42,6 +43,8 @@ impl<O: Oracle> Judge<'_, O> {
     ) -> Judgment {
         let mut observer = Observer::default();
 
+        // A refusal that an earlier reader left is not about this history.
+        sequence::take_refused();
         ambient::open();
         let crash = panic::catch_unwind(AssertUnwindSafe(|| driver(history, &mut observer)))
             .err()
@@ -51,6 +54,13 @@ impl<O: Oracle> Judge<'_, O> {
         let trace = observer.into_trace();
         let (failure, mut entered) = self.appraise(history, &trace, crash.clone());
         entered.extend(probed.into_iter().filter(|state| self.declares(state)));
+
+        // A sequence that breaks a precondition is no history of the grammar,
+        // so nothing that its reader did after the refusal is a verdict.
+        let failure = match sequence::take_refused() {
+            Some(broken) => Some(Failure::new(Kind::Framework, broken)),
+            None => failure,
+        };
 
         Judgment {
             trace,

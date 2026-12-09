@@ -1,0 +1,8 @@
+{
+  "id": "forget-the-cap",
+  "source": "src/fare.rs",
+  "find": "cents.min(CAP)",
+  "replace": "cents",
+  "intent": "a ride costs more than the cap",
+  "author": "the tests of cargo-orckales"
+}

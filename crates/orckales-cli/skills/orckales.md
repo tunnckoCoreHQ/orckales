@@ -34,6 +34,7 @@ A repository with no oracle starts with explore, then setup. Each later oracle o
 | --- | --- |
 | `cargo test` | Runs every property. A failure prints the law, the minimal counterexample, and a `replay:` line. |
 | `PROPTEST_RNG_SEED=<n> cargo test -p <package> -- --exact <test>` | Replays a random campaign. The failure prints this line with its seed. |
+| `ORCKALES_RUNS_MULTIPLIER=<n> cargo test` | Runs the random campaign of every property with `<n>` times its run budget. |
 | `cargo orckales gaps` | Runs cargo-mutants on the owned code and reports each change that no law rejects. Run `cargo orckales docs gaps` before you read its output. |
 | `cargo orckales lint` | Runs the oracle lints through `cargo dylint`. |
 | `cargo orckales skill <name>` | Prints one skill. |
@@ -50,10 +51,12 @@ Nothing is on crates.io. Install from the repository at the tag of the release:
 ```sh
 cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli
 cargo install --locked cargo-mutants
+cargo install --locked cargo-llvm-cov
+rustup component add llvm-tools-preview
 cargo install --locked cargo-dylint dylint-link
 ```
 
-The last line is for `cargo orckales lint` only. `cargo orckales skill setup` has the `Cargo.toml` lines and where oracle files go.
+The two lines for `cargo-llvm-cov` are optional: the gap check needs it for the class `unreached` only. The last line is for `cargo orckales lint` only. `cargo orckales skill setup` has the `Cargo.toml` lines and where oracle files go.
 
 ## Reference documents
 

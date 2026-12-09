@@ -17,7 +17,7 @@ use crate::oracle::Oracle;
 use crate::trace::panic_text;
 
 use super::judge::{Judge, Judgment};
-use super::{Failure, Kind, Settings, Site};
+use super::{Failure, Kind, RUNS_MULTIPLIER_ENV, Settings, Site};
 
 const DETERMINISM_SAMPLES: u64 = 3;
 
@@ -105,6 +105,13 @@ pub(crate) fn run<O: Oracle>(
             return ledger.units;
         }
     }
+    let runs_multiplier = match runs_multiplier(settings) {
+        Ok(runs_multiplier) => runs_multiplier,
+        Err(problem) => {
+            ledger.refuse(problem);
+            return ledger.units;
+        }
+    };
 
     let mutant = settings.baseline.is_some();
     let plain_test_run = !mutant && !settings.evidence;
@@ -117,6 +124,7 @@ pub(crate) fn run<O: Oracle>(
         site,
         mutant,
         keeps_regressions_file: plain_test_run,
+        runs_multiplier,
     };
     match &property.histories.source {
         Source::Generated(generated) => {
@@ -221,6 +229,9 @@ struct Runner<'a, O: Oracle> {
     site: &'a Site,
     mutant: bool,
     keeps_regressions_file: bool,
+    /// How many times its run budget the random campaign runs. A fixed-seed
+    /// campaign keeps its budget, so it runs the same histories on every run.
+    runs_multiplier: u32,
 }
 
 impl<O: Oracle> Runner<'_, O> {
@@ -228,6 +239,10 @@ impl<O: Oracle> Runner<'_, O> {
         let name = match route {
             Route::FixedSeed => format!("fixed seed {seed}"),
             _ => "random seed".to_string(),
+        };
+        let runs = match route {
+            Route::RandomSeed => generated.runs.saturating_mul(self.runs_multiplier),
+            _ => generated.runs,
         };
 
         let persistence: Option<Box<dyn FailurePersistence>> =
@@ -239,7 +254,7 @@ impl<O: Oracle> Runner<'_, O> {
                 None
             };
         let config = Config {
-            cases: generated.runs,
+            cases: runs,
             rng_seed: RngSeed::Fixed(seed),
             source_file: Some(self.site.file),
             failure_persistence: persistence,
@@ -577,6 +592,21 @@ fn random_seed() -> u64 {
     std::collections::hash_map::RandomState::new()
         .build_hasher()
         .finish()
+}
+
+/// The multiplier of the run budget of the random campaign: 1 unless
+/// `ORCKALES_RUNS_MULTIPLIER` holds a whole number above zero.
+fn runs_multiplier(settings: &Settings) -> Result<u32, String> {
+    let Some(text) = &settings.runs_multiplier else {
+        return Ok(1);
+    };
+
+    match text.parse::<u32>() {
+        Ok(multiplier) if multiplier > 0 => Ok(multiplier),
+        _ => Err(format!(
+            "`{RUNS_MULTIPLIER_ENV}` is \"{text}\"; it must be a whole number above zero"
+        )),
+    }
 }
 
 fn baseline_work<O: Oracle>(

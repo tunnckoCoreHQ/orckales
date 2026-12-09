@@ -13,6 +13,10 @@ use crate::oracle::Oracle;
 
 use self::units::Unit;
 
+/// A whole number above zero in this environment variable multiplies the run
+/// budget of the random campaign, for a longer campaign with no code change.
+const RUNS_MULTIPLIER_ENV: &str = "ORCKALES_RUNS_MULTIPLIER";
+
 /// Where a property is declared. `oracle_property!` fills it in.
 pub struct Site {
     pub package: &'static str,
@@ -53,6 +57,8 @@ pub fn run<O: Oracle>(property: Calibrated<O>, site: Site) {
 
 pub(crate) struct Settings {
     pub(crate) seed: Option<u64>,
+    /// The text of `ORCKALES_RUNS_MULTIPLIER`, when it is set.
+    pub(crate) runs_multiplier: Option<String>,
     pub(crate) evidence: bool,
     pub(crate) baseline: Option<PathBuf>,
 }
@@ -63,6 +69,8 @@ impl Settings {
             seed: std::env::var("PROPTEST_RNG_SEED")
                 .ok()
                 .and_then(|seed| seed.parse().ok()),
+            runs_multiplier: std::env::var_os(RUNS_MULTIPLIER_ENV)
+                .map(|text| text.to_string_lossy().into_owned()),
             evidence: std::env::var_os(EVIDENCE_ENV).is_some(),
             baseline: std::env::var_os(BASELINE_ENV).map(PathBuf::from),
         }

@@ -16,6 +16,9 @@ struct Results<'a> {
     package: &'a str,
     seed: u64,
     provisional: bool,
+    /// Whether `--only`, `--source`, or `--property` restricted the run. The
+    /// counts of such a run are not the result of the package.
+    partial: bool,
     counts: Counts,
     properties: &'a [PropertyRecord],
     mutants: &'a [Judged],
@@ -46,12 +49,14 @@ pub fn finish(
         ))
     });
     let counts = counts(&judged, unowned);
+    let restrictions = run.args.restrictions();
 
     let results = Results {
         protocol: PROTOCOL,
         package: &run.workspace.package,
         seed: run.args.seed,
         provisional: baseline.provisional(),
+        partial: !restrictions.is_empty(),
         counts,
         properties: &baseline.properties,
         mutants: &judged,
@@ -61,7 +66,7 @@ pub fn finish(
     write(&run.out.results(), &json)?;
 
     let summary = run.out.summary();
-    write(&summary, &markdown(&results, baseline))?;
+    write(&summary, &markdown(&results, baseline, &restrictions))?;
 
     say_result(&results, run.output);
     run.output.say(Line::Done(Done::Completed {
@@ -106,6 +111,7 @@ fn write(path: &Path, text: &str) -> Result<(), Stop> {
 fn say_result(results: &Results<'_>, output: &dyn Output) {
     output.say(Line::Summary {
         counts: &results.counts,
+        partial: results.partial,
         provisional: results.provisional,
     });
 
@@ -129,11 +135,19 @@ fn say_result(results: &Results<'_>, output: &dyn Output) {
     }
 }
 
-fn markdown(results: &Results<'_>, baseline: &Baseline) -> String {
+fn markdown(results: &Results<'_>, baseline: &Baseline, restrictions: &[&str]) -> String {
     let counts = &results.counts;
     let mut lines = vec![
         format!("# Gap check of `{}`", results.package),
         String::new(),
+    ];
+    if results.partial {
+        lines.push(format!(
+            "- **Partial run.** {} restricted this run to a part of the package, so its counts are not the result of the package. Run the check without `--only`, `--source`, and `--property` for that result.",
+            code_list(restrictions)
+        ));
+    }
+    lines.extend([
         format!("- Seed: `{}`. The baseline and every mutant ran with it.", results.seed),
         match baseline.provisional() {
             false => format!("- Baseline: all {} oracle files pass.", baseline.files),
@@ -150,11 +164,12 @@ fn markdown(results: &Results<'_>, baseline: &Baseline) -> String {
         String::new(),
         "A gap is owned production code that a mutant changed while no law rejected the change on a route that replays, or owned code that a `mutants::skip` attribute hides from the check. There is no list of accepted gaps: close a gap with an observation, a law, a history, or a work bound, or remove the code.".to_string(),
         String::new(),
-    ];
+    ]);
 
     gaps_section(&mut lines, results.mutants);
     laws_section(&mut lines, results.mutants);
     killed_section(&mut lines, results.mutants);
+    authored_section(&mut lines, results.mutants);
     unowned_section(&mut lines, results.unowned);
 
     lines.join("\n")
@@ -186,7 +201,9 @@ fn gaps_section(lines: &mut Vec<String>, judged: &[Judged]) {
             gap.subject.line,
             gap.subject.change
         ));
-        lines.push(format!("  - Owners: {}", code_list(&gap.subject.owners)));
+        if !gap.subject.owners.is_empty() {
+            lines.push(format!("  - Owners: {}", code_list(&gap.subject.owners)));
+        }
         if let Some(message) = &gap.message {
             lines.push(format!("  - {message}"));
         }
@@ -253,6 +270,34 @@ fn killed_section(lines: &mut Vec<String>, judged: &[Judged]) {
     lines.push(String::new());
 }
 
+/// Every authored mutant that the run judged, with who wrote it.
+fn authored_section(lines: &mut Vec<String>, judged: &[Judged]) {
+    let authored: Vec<(&Judged, &str)> = judged
+        .iter()
+        .filter_map(|one| Some((one, one.subject.author.as_deref()?)))
+        .collect();
+    if authored.is_empty() {
+        return;
+    }
+
+    lines.push("## Authored mutants".to_string());
+    lines.push(String::new());
+    lines.push("| Mutant | Author | Place | Intent | Class |".to_string());
+    lines.push("| --- | --- | --- | --- | --- |".to_string());
+    for (one, author) in authored {
+        lines.push(format!(
+            "| `{}` | {} | `{}` line {} | {} | {} |",
+            one.subject.id,
+            author.replace('|', "\\|"),
+            one.subject.place(),
+            one.subject.line,
+            one.subject.change.replace('|', "\\|"),
+            one.class.name()
+        ));
+    }
+    lines.push(String::new());
+}
+
 fn unowned_section(lines: &mut Vec<String>, unowned: &[Subject]) {
     if unowned.is_empty() {
         return;
@@ -273,7 +318,7 @@ fn unowned_section(lines: &mut Vec<String>, unowned: &[Subject]) {
     lines.push(String::new());
 }
 
-fn code_list(items: &[String]) -> String {
+fn code_list(items: &[impl std::fmt::Display]) -> String {
     items
         .iter()
         .map(|item| format!("`{item}`"))
@@ -298,6 +343,7 @@ mod tests {
                 function: Some(function.to_string()),
                 change,
                 owners: vec!["parcel-fee".to_string()],
+                author: None,
             },
             class,
             rejections: Vec::new(),
@@ -318,6 +364,7 @@ mod tests {
             package: "parcel",
             seed: 7,
             provisional: true,
+            partial: false,
             counts: counts(&judged, &[]),
             properties: &[],
             mutants: &judged,

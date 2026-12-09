@@ -1,7 +1,10 @@
+mod authored;
 mod baseline;
 mod campaign;
 mod cargo_mutants;
 mod classify;
+mod coverage;
+mod journal;
 mod out;
 mod ownership;
 pub mod process;
@@ -14,10 +17,11 @@ mod workspace;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use self::campaign::Progress;
 use self::out::OutDirectory;
 use self::process::Signals;
 use self::protocol::{
-    Done, EXIT_ERROR, EXIT_GAPS, EXIT_REFUSED, Line, Output, StandardOutput, Stop, exit,
+    Done, EXIT_ERROR, EXIT_GAPS, EXIT_REFUSED, Line, Note, Output, StandardOutput, Stop, exit,
 };
 use self::workspace::Workspace;
 
@@ -41,6 +45,15 @@ pub struct Args {
     /// A property to check with, by id. Default: every property
     #[arg(long = "property", value_name = "ID")]
     pub properties: Vec<String>,
+
+    /// A directory of authored mutants, one JSON file for each
+    #[arg(long, value_name = "DIR")]
+    pub mutants: Option<PathBuf>,
+
+    /// A mutant to run again, by its id, separated by commas. Default: every
+    /// mutant
+    #[arg(long = "only", value_name = "ID", value_delimiter = ',')]
+    pub only: Vec<String>,
 
     /// The features of the package to build with, separated by commas
     #[arg(short = 'F', long, value_name = "FEATURES")]
@@ -92,6 +105,23 @@ impl Args {
 
         flags
     }
+
+    /// The flags of this run that restrict it to a part of the package. A
+    /// run with one of them is partial: its counts are not the result of
+    /// the package.
+    pub fn restrictions(&self) -> Vec<&'static str> {
+        let flags = [
+            ("--only", !self.only.is_empty()),
+            ("--source", !self.sources.is_empty()),
+            ("--property", !self.properties.is_empty()),
+        ];
+
+        flags
+            .into_iter()
+            .filter(|(_, given)| *given)
+            .map(|(flag, _)| flag)
+            .collect()
+    }
 }
 
 pub struct Run<'a> {
@@ -100,6 +130,20 @@ pub struct Run<'a> {
     pub out: OutDirectory,
     pub signals: Signals,
     pub output: &'a dyn Output,
+}
+
+impl Run<'_> {
+    /// `cargo test` on the test targets of the package, with the features
+    /// of the run, in the target directory of the workspace. The baseline
+    /// and the authored mutants build and run with it.
+    pub fn cargo_test(&self) -> std::process::Command {
+        let mut command = self.workspace.cargo();
+        command
+            .args(["test", "-p", &self.workspace.package, "--tests"])
+            .args(self.args.features());
+
+        command
+    }
 }
 
 pub fn run(args: Args) -> ExitCode {
@@ -177,17 +221,30 @@ fn check(
         package: &run.workspace.package,
         seed: args.seed,
         out: run.out.path(),
+        restrictions: &args.restrictions(),
     });
+    if let Some(file) = journal::recover(run.out.path())? {
+        output.say(Line::Note(Note::RestoredFromTheJournal { file: &file }));
+    }
+    let authored = match &args.mutants {
+        Some(directory) => authored::load(directory, &run.workspace)?,
+        None => Vec::new(),
+    };
     cargo_mutants::require_installed(&run)?;
 
     let baseline = baseline::run(&run)?;
     run.signals.check()?;
 
-    let subjects = subjects::collect(&run, &baseline)?;
+    let subjects = subjects::collect(&run, &baseline, &authored)?;
     subjects.say_those_not_judged(output);
     run.signals.check()?;
 
-    let mut judged = campaign::run(&run, &baseline, subjects.judged)?;
+    let mut progress = Progress::new(subjects.judged.len() + subjects.authored.len(), output);
+    campaign::run(&run, &baseline, subjects.judged, &mut progress)?;
+    authored::run(&run, &baseline, subjects.authored, &mut progress)?;
+
+    let mut judged = progress.judged;
+    coverage::reclassify(&run, &baseline, &mut judged)?;
     judged.extend(subjects.blocked.into_iter().map(classify::blocked));
     judged.extend(subjects.excluded.into_iter().map(classify::excluded));
 

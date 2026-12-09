@@ -20,6 +20,7 @@ pub enum Line<'a> {
         package: &'a str,
         seed: u64,
         out: &'a Path,
+        restrictions: &'a [&'static str],
     },
     Baseline(BaselineResult<'a>),
     Note(Note<'a>),
@@ -38,6 +39,7 @@ pub enum Line<'a> {
     },
     Summary {
         counts: &'a Counts,
+        partial: bool,
         provisional: bool,
     },
     Legend(Class),
@@ -79,6 +81,14 @@ pub enum Note<'a> {
         property: &'a str,
         file: &'a str,
         path: &'a str,
+    },
+    RestoredFromTheJournal {
+        file: &'a Path,
+    },
+    NoCoverageTool,
+    CoverageRunFailed {
+        owner: &'a str,
+        log: &'a Path,
     },
 }
 
@@ -137,8 +147,18 @@ impl Display for Line<'_> {
         write!(f, "orckales: {} ", self.kind())?;
 
         match self {
-            Line::Config { package, seed, out } => {
-                write!(f, "package {package}, seed {seed}, out {}", out.display())
+            Line::Config {
+                package,
+                seed,
+                out,
+                restrictions,
+            } => {
+                write!(f, "package {package}, seed {seed}, out {}", out.display())?;
+                if !restrictions.is_empty() {
+                    write!(f, ", partial ({})", restrictions.join(", "))?;
+                }
+
+                Ok(())
             }
             Line::Baseline(BaselineResult::Pass {
                 file,
@@ -179,6 +199,19 @@ impl Display for Line<'_> {
                 f,
                 "property \"{property}\" owns {file}#{path}, and no mutant is in a function of that path"
             ),
+            Line::Note(Note::RestoredFromTheJournal { file }) => write!(
+                f,
+                "restored {} from the journal of a run that did not end: an authored mutant was in it",
+                file.display()
+            ),
+            Line::Note(Note::NoCoverageTool) => f.write_str(
+                "cargo-llvm-cov is not installed, so the check cannot tell which not-observed mutants no history reaches; run `cargo install --locked cargo-llvm-cov`",
+            ),
+            Line::Note(Note::CoverageRunFailed { owner, log }) => write!(
+                f,
+                "the coverage run of `{owner}` failed, so the check cannot tell which not-observed mutants no history reaches; its log is {}",
+                log.display()
+            ),
             Line::Excluded(mutant) => write!(
                 f,
                 "{} L{} {} mutants::skip",
@@ -216,6 +249,7 @@ impl Display for Line<'_> {
             ),
             Line::Summary {
                 counts,
+                partial,
                 provisional,
             } => {
                 write!(
@@ -223,6 +257,9 @@ impl Display for Line<'_> {
                     "{} mutants in owned code: {} killed, {} gaps, {} unviable; {} unowned",
                     counts.mutants, counts.killed, counts.gaps, counts.unviable, counts.unowned
                 )?;
+                if *partial {
+                    f.write_str(" (partial)")?;
+                }
                 if *provisional {
                     f.write_str(" (provisional)")?;
                 }
@@ -278,6 +315,9 @@ fn legend(class: Class) -> &'static str {
         Class::NotObserved => {
             "No observation changed, and no unit did more work. Observe the value the code changes in the driver of its owner, and let a law compare it; or add a constructed history on which the changed code gives a different result."
         }
+        Class::Unreached => {
+            "No history of the owners reaches the code: the line of the mutant has no hit in the coverage of the owner tests. Add a history that reaches it: add the missing dimension to the history grammar, or add a constructed history."
+        }
         Class::NotJudged => {
             "An observation changed, and every check accepted it. Make a law of the owner reject the changed observation."
         }
@@ -301,6 +341,9 @@ fn legend(class: Class) -> &'static str {
         }
         Class::Excluded => {
             "A `mutants::skip` attribute hides owned code from cargo-mutants, so no mutant of it was judged. Remove the attribute."
+        }
+        Class::DoesNotApply => {
+            "An authored mutant has no place in its source, or the package does not build with it, so nothing judged it. Correct the file of the mutant."
         }
         Class::Killed | Class::Unviable => "Not a gap.",
     }
@@ -420,6 +463,7 @@ mod tests {
             function: Some("fee".to_string()),
             change: "replace * with + in fee".to_string(),
             owners: vec!["parcel-fee".to_string()],
+            author: None,
         }
     }
 
@@ -457,6 +501,13 @@ mod tests {
             package: "parcel",
             seed: 7,
             out: Path::new("/out/parcel"),
+            restrictions: &[],
+        });
+        output.say(Line::Config {
+            package: "parcel",
+            seed: 7,
+            out: Path::new("/out/parcel"),
+            restrictions: &["--only", "--source"],
         });
         output.say(Line::Baseline(BaselineResult::Pass {
             file: "tests/fee_oracle.rs",
@@ -487,6 +538,14 @@ mod tests {
             file: "src/parcel.rs",
             path: "Parcel::fee",
         }));
+        output.say(Line::Note(Note::RestoredFromTheJournal {
+            file: Path::new("/work/parcel/src/parcel.rs"),
+        }));
+        output.say(Line::Note(Note::NoCoverageTool));
+        output.say(Line::Note(Note::CoverageRunFailed {
+            owner: "parcel-fee",
+            log: Path::new("/out/parcel/coverage/1/cargo-llvm-cov.log"),
+        }));
         output.say(Line::Excluded(&mutant));
         output.say(Line::Blocked(&mutant));
         output.say(Line::Progress {
@@ -502,10 +561,22 @@ mod tests {
         });
         output.say(Line::Summary {
             counts: &counts,
+            partial: false,
             provisional: false,
         });
         output.say(Line::Summary {
             counts: &counts,
+            partial: true,
+            provisional: false,
+        });
+        output.say(Line::Summary {
+            counts: &counts,
+            partial: false,
+            provisional: true,
+        });
+        output.say(Line::Summary {
+            counts: &counts,
+            partial: true,
             provisional: true,
         });
         output.say(Line::Legend(Class::Timeout));
@@ -529,6 +600,7 @@ mod tests {
             output.lines(),
             [
                 "orckales: config package parcel, seed 7, out /out/parcel",
+                "orckales: config package parcel, seed 7, out /out/parcel, partial (--only, --source)",
                 "orckales: baseline pass tests/fee_oracle.rs: 2 properties, 9 units",
                 "orckales: baseline fail tests/label_oracle.rs: 1 of 3 properties fail",
                 "orckales: baseline all 2 oracle files pass",
@@ -537,12 +609,17 @@ mod tests {
                 "orckales: note 2 mutants of probe-only code are left out: the arguments of `probe`, `work::add`, and `work::tick` report to the oracle and change no behavior",
                 "orckales: note cannot read src/broken.rs as Rust source, so no call from it is followed: expected `;`",
                 "orckales: note property \"parcel-fee\" owns src/parcel.rs#Parcel::fee, and no mutant is in a function of that path",
+                "orckales: note restored /work/parcel/src/parcel.rs from the journal of a run that did not end: an authored mutant was in it",
+                "orckales: note cargo-llvm-cov is not installed, so the check cannot tell which not-observed mutants no history reaches; run `cargo install --locked cargo-llvm-cov`",
+                "orckales: note the coverage run of `parcel-fee` failed, so the check cannot tell which not-observed mutants no history reaches; its log is /out/parcel/coverage/1/cargo-llvm-cov.log",
                 "orckales: excluded src/parcel.rs#fee L5 m0a1b2c3d mutants::skip",
                 "orckales: blocked src/parcel.rs#fee L5 m0a1b2c3d replace * with + in fee",
                 "orckales: progress 3/8 not-observed m0a1b2c3d replace * with + in fee",
                 "orckales: busy 3/8 mutants after 61s, with the test of `parcel-fee`",
                 "orckales: summary 8 mutants in owned code: 5 killed, 2 gaps, 1 unviable; 4 unowned",
+                "orckales: summary 8 mutants in owned code: 5 killed, 2 gaps, 1 unviable; 4 unowned (partial)",
                 "orckales: summary 8 mutants in owned code: 5 killed, 2 gaps, 1 unviable; 4 unowned (provisional)",
+                "orckales: summary 8 mutants in owned code: 5 killed, 2 gaps, 1 unviable; 4 unowned (partial) (provisional)",
                 "orckales: legend timeout: The owner tests did not end in time. Bound their run, and let a law reject a run that does not end.",
                 "orckales: function src/parcel.rs#fee",
                 "orckales: gap not-observed L5 m0a1b2c3d replace * with + in fee",

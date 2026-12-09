@@ -43,7 +43,7 @@ For each material challenge, name the claim that it breaks, and construct a smal
 
 When execution is authorized and practical, run the experiment that decides. A wrong-answer control shows a rejection only when it reaches the intended comparison. In Orckales, a calibration is that control. Its unit fails unless the check rejects the wrong answer under the law that the calibration names. For the rules of a calibration and the outcomes of a mutant, see ORC-006 in `cargo orckales docs checklist`. An argument from the source can stay useful when execution is not available. Label it as an argument.
 
-For a search across many plausible wrong implementations, the gap check runs the mutants that cargo-mutants makes (`cargo orckales docs gaps`). To design a mutant yourself and to classify a survivor, run `cargo orckales docs mutant-gap-search`.
+For a search across many plausible wrong implementations, the gap check runs the mutants that cargo-mutants makes, and the authored mutants that `--mutants` gives it (`cargo orckales docs gaps`). To design a mutant yourself and to classify a survivor, run `cargo orckales docs mutant-gap-search`.
 
 **Return.** Supported defects, design objections, and untested hypotheses, as three separate kinds of finding. Give each its sources, its witness, its outcome, and its repair condition. For a defect, identify the test gap that let the class of failure pass.
 

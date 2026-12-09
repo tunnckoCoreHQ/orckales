@@ -1,0 +1,13 @@
+[package]
+name = "orckales-unreached"
+description = "A crate whose histories leave one branch out. The tests of cargo-orckales check that a surviving mutant in code that no history of its owners reaches is `unreached`, and that one in code that a history of one owner reaches is `not-observed`."
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Not a member of the repository's workspace: the gap check runs on it alone.
+[workspace]
+
+[dependencies]
+orckales-core = { path = "../../../../orckales-core" }
