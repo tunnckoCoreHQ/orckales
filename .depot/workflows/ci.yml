@@ -9,14 +9,20 @@ name: CI
 #   lints    the oracle lints: their own tests on their nightly toolchain,
 #            then `cargo orckales lint` through the real binary.
 #
-# A push to master runs two more jobs once the three pass:
+# A push to master runs four more jobs. The last two wait for the three above.
 #
-#   release  Sampo opens or updates the release PR from the pending
-#            changesets. When that PR is merged, it publishes the crates to
-#            crates.io, tags `v<version>`, and creates the GitHub release.
-#   nightly  when the push adds a changeset, it publishes the version of the
-#            release PR as `<version>-nightly.<commit count>`, tags it, and
-#            creates a GitHub prerelease.
+#   plan      finds what the push publishes: a nightly when it adds a
+#             changeset, the stable release when it removes the last
+#             changesets, and nothing otherwise.
+#   binaries  only when the push publishes: `cargo-orckales` for Linux x86_64
+#             and Linux arm64, each built on its own architecture.
+#   release   Sampo opens or updates the release PR from the pending
+#             changesets. When that PR is merged, it publishes the crates to
+#             crates.io, tags `v<version>`, and creates the GitHub release
+#             with the binaries and the `.crate` files.
+#   nightly   publishes the version of the release PR as
+#             `<version>-nightly.<UTC date>.<commit count>`, tags it, and
+#             replaces the GitHub prerelease on the tag `nightly`.
 #
 # Three caches keep the jobs fast. sccache keeps every compiled crate in
 # Depot Cache, shared by all jobs and branches. rust-cache keeps the registry
@@ -110,9 +116,67 @@ jobs:
       - name: Lint through the real binary
         run: cargo test -p orckales-cli --test lint -- --ignored
 
-  release:
-    needs: [check, test, lints]
+  plan:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: depot-ubuntu-24.04
+    outputs:
+      channel: ${{ steps.channel.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Find what the push publishes
+        id: channel
+        run: |
+          base='${{ github.event.before }}'
+          git cat-file -e "$base^{commit}" 2> /dev/null || base=HEAD~1
+          added=$(git diff --name-only --diff-filter=A "$base" HEAD -- .sampo/changesets)
+          removed=$(git diff --name-only --diff-filter=D "$base" HEAD -- .sampo/changesets)
+          pending=$(git ls-files '.sampo/changesets/*.md')
+
+          channel=none
+          if [ -n "$added" ]; then
+            channel=nightly
+          elif [ -n "$removed" ] && [ -z "$pending" ]; then
+            channel=stable
+          fi
+          echo "channel=$channel" | tee -a "$GITHUB_OUTPUT"
+
+  binaries:
+    needs: plan
+    if: needs.plan.outputs.channel == 'nightly' || needs.plan.outputs.channel == 'stable'
+    strategy:
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: depot-ubuntu-24.04-4
+          - target: aarch64-unknown-linux-gnu
+            runner: depot-ubuntu-24.04-arm-4
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.depot/actions/setup
+        with:
+          cache: binaries
+          tools: sampo@0.26.0
+      - if: needs.plan.outputs.channel == 'nightly'
+        uses: ./.depot/actions/nightly-version
+      - run: cargo build --release -p orckales-cli
+      - name: Pack the binary
+        run: tar -czf "cargo-orckales-${{ matrix.target }}.tar.gz" -C target/release cargo-orckales
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cargo-orckales-${{ matrix.target }}
+          path: cargo-orckales-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: [check, test, lints, plan, binaries]
+    # The binaries job is skipped on a push that publishes nothing, and this
+    # job runs then too.
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     runs-on: depot-ubuntu-24.04-4
     concurrency:
       group: release
@@ -127,65 +191,109 @@ jobs:
       - uses: ./.depot/actions/setup
         with:
           cache: release
-      - uses: bruits/sampo/crates/sampo-github-action@cargo-sampo-github-action-v0.23.1
+      - if: needs.plan.outputs.channel == 'stable'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: cargo-orckales-*
+          path: ${{ runner.temp }}/assets
+          merge-multiple: true
+      - if: needs.plan.outputs.channel == 'stable'
+        name: Package the crates
+        run: cargo package -p orckales-core -p orckales-cli --no-verify
+      - id: sampo
+        uses: bruits/sampo/crates/sampo-github-action@cargo-sampo-github-action-v0.23.1
         with:
           cargo-token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
           create-github-release: orckales-cli
+          pr-branch: release/master
           pr-title: "chore: release orckales"
+          release-assets: |
+            ${{ runner.temp }}/assets/*
+            target/package/orckales-core-{{version}}.crate
+            target/package/orckales-cli-{{version}}.crate
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      # Sampo makes the release branch again from master on every run, with
+      # one commit, and pushes it with force. It leaves the local branch and
+      # its git identity in the checkout.
+      - if: steps.sampo.outputs.released == 'true'
+        name: Update the lockfiles of the fixtures on the release branch
+        run: |
+          git checkout release/master
+          for fixture in $FIXTURES; do
+            cargo update --manifest-path "crates/orckales-cli/tests/fixtures/$fixture/Cargo.toml" orckales-core
+          done
+          if ! git diff --quiet; then
+            git commit -q -am "chore(release): update the lockfiles of the fixtures"
+            git push origin release/master
+          fi
+      # Sampo has no input for the title of a GitHub release.
+      - if: steps.sampo.outputs.published == 'true'
+        name: Title the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "orckales-cli") | .version')
+          gh release edit "v$version" --title "orckales v$version" --latest
 
   nightly:
-    needs: [check, test, lints]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [check, test, lints, plan, binaries]
+    if: needs.plan.outputs.channel == 'nightly'
     runs-on: depot-ubuntu-24.04-4
     concurrency:
       group: nightly
       cancel-in-progress: false
     permissions:
       contents: write
-    env:
-      SAMPO_RELEASE_BRANCH: master
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Find the changesets that the push adds
-        id: changesets
-        run: |
-          base='${{ github.event.before }}'
-          git cat-file -e "$base^{commit}" 2> /dev/null || base=HEAD~1
-          added=$(git diff --name-only --diff-filter=A "$base" HEAD -- .sampo/changesets)
-          echo "$added"
-          echo "added=$([ -n "$added" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - if: steps.changesets.outputs.added == 'true'
-        uses: ./.depot/actions/setup
+      - uses: ./.depot/actions/setup
         with:
           cache: nightly
           tools: sampo@0.26.0
-      - if: steps.changesets.outputs.added == 'true'
-        name: Publish the nightly
+      - id: version
+        uses: ./.depot/actions/nightly-version
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cargo-orckales-*
+          path: ${{ runner.temp }}/assets
+          merge-multiple: true
+      - name: Publish the nightly
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-          GITHUB_TOKEN: ${{ github.token }}
-          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          count=$(git rev-list --count HEAD)
-          sampo release
-          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "orckales-cli") | .version')-nightly.$count"
-          sed -i "0,/^version = \"[^\"]*\"$/s//version = \"$version\"/" Cargo.toml
-          sed -i "s/^orckales-core = { version = \"[^\"]*\"/orckales-core = { version = \"=$version\"/" crates/orckales-cli/Cargo.toml
-          cargo update --workspace
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -q -m "chore: nightly $version"
-          git tag "v$version"
+          git commit -q -m "chore: nightly $VERSION"
+          git tag "v$VERSION"
+
+          cargo package -p orckales-core -p orckales-cli --no-verify
           cargo publish --workspace
-          git push origin "v$version"
+          git push origin "v$VERSION"
+      - name: Replace the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
           notes="$RUNNER_TEMP/notes.md"
           {
-            printf 'Nightly of %s. Install it with:\n\n```sh\ncargo install --locked orckales-cli --version %s\n```\n\n' "$GITHUB_SHA" "$version"
+            printf 'Version `%s`, from the commit [`%s`](%s).\n\n' "$VERSION" "${GITHUB_SHA::7}" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+            printf 'Install the cli:\n\n```sh\ncargo install --locked orckales-cli --version %s\n```\n\n' "$VERSION"
+            printf 'Use the library of the same version:\n\n```toml\n[dev-dependencies]\norckales-core = "=%s"\n```\n\n' "$VERSION"
+            printf '## Changes\n\n'
             awk '/^## /{n++; next} n==1' crates/orckales-cli/CHANGELOG.md
           } > "$notes"
-          gh release create "v$version" --prerelease --verify-tag --title "v$version" --notes-file "$notes"
+
+          if gh release view nightly > /dev/null 2>&1; then
+            gh release delete nightly --yes
+          fi
+          git tag --force nightly
+          git push --force origin refs/tags/nightly
+          gh release create nightly --prerelease --verify-tag --title "Nightly" --notes-file "$notes" \
+            "$RUNNER_TEMP"/assets/* \
+            "target/package/orckales-core-$VERSION.crate" \
+            "target/package/orckales-cli-$VERSION.crate"
