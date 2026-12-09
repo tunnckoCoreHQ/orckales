@@ -1,0 +1,102 @@
+name: CI
+
+# CI of the Orckales workspace, on Depot CI.
+#
+#   check    fmt and clippy on the workspace and on the fixtures, then a
+#            publish dry run of the two published crates.
+#   test     every test, which includes the gap check on the fixtures, then
+#            the gap check on the demo, which must find no gap.
+#   lints    the oracle lints: their own tests on their nightly toolchain,
+#            then `cargo orckales lint` through the real binary.
+#
+# Three caches keep the jobs fast. sccache keeps every compiled crate in
+# Depot Cache, shared by all jobs and branches. rust-cache keeps the registry
+# and the dependencies in `target`, saved by runs outside pull requests. The
+# tools and the nightly toolchain of the lints have a cache keyed by their
+# versions.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  FIXTURES: weak outside scoped calls authored unreached
+
+jobs:
+  check:
+    runs-on: depot-ubuntu-24.04-4
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.depot/actions/setup
+        with:
+          cache: check
+      - run: cargo fmt --check
+      - name: Format of the fixtures
+        run: |
+          for fixture in $FIXTURES; do
+            cargo fmt --check --manifest-path "crates/orckales-cli/tests/fixtures/$fixture/Cargo.toml"
+          done
+      - run: cargo clippy --all-targets -- -D warnings
+      - name: Clippy on the fixtures
+        run: |
+          for fixture in $FIXTURES; do
+            cargo clippy --all-targets --manifest-path "crates/orckales-cli/tests/fixtures/$fixture/Cargo.toml" -- -D warnings
+          done
+      - name: Drop the copies of the workspace crates that cargo caches by version
+        run: |
+          rm -rf "${CARGO_HOME:-$HOME/.cargo}"/registry/src/-*/orckales-*
+          cargo clean --workspace
+      - run: cargo publish --workspace --dry-run
+
+  test:
+    runs-on: depot-ubuntu-24.04-8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.depot/actions/setup
+        with:
+          cache: test
+          tools: cargo-mutants@27.1.0 cargo-llvm-cov@0.9.4
+      - run: cargo test
+      - name: Gap check of the demo
+        run: cargo run -p orckales-cli -- orckales gaps -p orckales-demo --deny-gaps
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gaps-of-the-demo
+          path: target/orckales/orckales-demo/summary.md
+          if-no-files-found: ignore
+
+  lints:
+    runs-on: depot-ubuntu-24.04-4
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.rustup/toolchains/nightly-*
+            ~/.rustup/update-hashes/nightly-*
+            ~/.dylint_drivers
+          key: lints-nightly-${{ hashFiles('crates/orckales-lints/rust-toolchain.toml') }}-dylint-6.4.0
+      - uses: ./.depot/actions/setup
+        with:
+          cache: lints
+          tools: cargo-dylint@6.4.0 dylint-link@6.4.0
+          workspaces: crates/orckales-lints -> target
+      - name: Install the toolchain of the lints
+        working-directory: crates/orckales-lints
+        run: rustup toolchain install
+      - name: Check and test the lints
+        working-directory: crates/orckales-lints
+        run: cargo fmt --check && cargo test
+      - name: Lint through the real binary
+        run: cargo test -p orckales-cli --test lint -- --ignored

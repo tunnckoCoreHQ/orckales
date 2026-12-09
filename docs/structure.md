@@ -79,7 +79,9 @@ orckales/
 ├── examples/demo/                  # A crate under oracle tests with no gap
 ├── docs/                           # This documentation and the ADRs
 ├── GLOSSARY.md                     # A link to `crates/orckales-cli/references/glossary.md`
-└── .circleci/config.yml            # CI
+└── .depot/
+    ├── workflows/ci.yml            # CI
+    └── actions/setup/              # The toolchain, sccache, cargo tools, and rust-cache of a CI job
 ```
 
 ## Key Files
@@ -128,3 +130,4 @@ orckales/
 - 2026-12-09: `coverage.rs` for the class `unreached`, and the fixture `unreached`
 - 2026-12-09: `cargo_mutants.rs`, `ownership.rs`, `out.rs`, and `protocol.rs` in the gap check with what each one owns, `source.rs` and the fixtures `scoped` and `calls` in the tree, `clippy.toml` of `orckales-cli`, the folder `run/` of the runtime, `HistoryRef::select`, and `Fnv1a` and the law of a violation in `evidence.rs`
 - 2026-12-09: What `out.rs`, `process.rs`, `journal.rs`, and `coverage.rs` own for the authored mutants and for coverage
+- 2026-12-09: `.depot/` replaces `.circleci/`

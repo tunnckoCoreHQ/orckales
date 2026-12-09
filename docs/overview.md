@@ -19,7 +19,7 @@ Orckales is an oracle testing toolkit for Rust. A test states a law, predicts th
 | Coverage | `cargo-llvm-cov` 0.9, run as a child process, optional |
 | Lints | `dylint` 6, on the nightly toolchain that `crates/orckales-lints/rust-toolchain.toml` pins |
 | Command line | `clap` 4 |
-| CI | CircleCI on Linux, `.circleci/config.yml` |
+| CI | Depot CI on Linux, `.depot/workflows/ci.yml` |
 
 ## Architecture Style
 
@@ -50,3 +50,4 @@ Orckales is a Cargo workspace with one library, one binary, and one lint library
 - 2026-12-08: The binary has the `docs` command
 - 2026-12-09: The gap check measures coverage with cargo-llvm-cov
 - 2026-12-09: The runtime is the folder `run/`
+- 2026-12-09: CI runs on Depot CI
