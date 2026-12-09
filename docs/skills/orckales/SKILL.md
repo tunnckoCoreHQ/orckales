@@ -16,6 +16,12 @@ A property holds the law record (statement, authority, limits), the production c
 
 This skill is the entry point. Find the row that fits the task, run its command, read what it prints in full, and follow it.
 
+Every row needs the command `cargo orckales`. When it is missing, install it first:
+
+```sh
+cargo install --locked orckales-cli cargo-mutants
+```
+
 ## Skills
 
 | When | Run |
@@ -44,7 +50,7 @@ A repository with no oracle starts with explore, then setup. Each later oracle o
 | `cargo orckales docs <name>` | Prints one reference document. |
 | `cargo orckales docs --json` | Prints every reference document as one line of JSON each. With a name, it prints that document only. |
 
-The install lines for the library, `cargo-mutants`, `cargo-llvm-cov`, and the lint tools are under "Install the release" in `cargo orckales skill setup`.
+The install lines for the library, `cargo-llvm-cov`, and the lint tools are under "Install the release" in `cargo orckales skill setup`.
 
 ## Reference documents
 

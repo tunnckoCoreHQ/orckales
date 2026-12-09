@@ -16,10 +16,18 @@
     "validate": "blume validate"
   },
   "devDependencies": {
+    "@base-ui/react": "1.9.0",
     "@cloudflare/vite-plugin": "2.0.1",
     "@lat.md/core": "0.1.6",
     "blume": "2.2.7",
     "cf": "1.0.0",
+    "class-variance-authority": "0.7.1",
+    "cn": "0.5.2",
     "vite": "8.4.2"
+  },
+  "imports": {
+    "#components/*": "./components/*.tsx",
+    "#hooks/*": "./hooks/*.ts",
+    "#lib/*": "./lib/*.ts"
   }
 }

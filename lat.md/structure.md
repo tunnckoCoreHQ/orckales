@@ -89,12 +89,14 @@ orckales/
 │   ├── reference/                  # The reference documents, which `cargo orckales docs` prints
 │   └── skills/<name>/SKILL.md      # The agent skills, which `cargo orckales skill` prints
 ├── skills                          # A link to `docs/skills`, where skill tools look for skills
-├── site/                           # The docs site: Blume, a Worker, and the landing page
+├── site/                           # The docs site: Blume, the landing page, and static assets on Cloudflare
 │   ├── blume.config.ts             # The site: content from `../docs`, navigation, theme, agents
-│   ├── cloudflare.config.ts        # The Worker: its name, its domain, its assets
-│   ├── vite.config.ts              # Vite serves `dist/` as the assets of the Worker
-│   ├── src/index.ts                # The Worker: the Markdown copy of a page for `Accept: text/markdown`
+│   ├── cloudflare.config.ts        # The Worker of static assets: its name, its domain, its previews
+│   ├── vite.config.ts              # Vite hands `dist/` to Cloudflare as the static assets
+│   ├── theme.css                   # The width of the layout, the current sidebar link, the shadcn colors
 │   ├── pages/index.astro           # The landing page at `/`
+│   ├── components/ui/              # The shadcn components of the landing page, on Base UI
+│   ├── components.json             # The shadcn setup that `shadcn add` reads
 │   ├── public/                     # The two logos
 │   └── .node-version               # The Node version of the site and of its CI job
 ├── lat.md/                         # This knowledge base and the ADRs
@@ -102,6 +104,7 @@ orckales/
 ├── .sampo/                         # The Sampo setup, `config.toml`, and the pending changesets
 └── .depot/
     ├── workflows/ci.yml            # CI
+    ├── workflows/preview-cleanup.yml  # Deletes the preview of the site when its pull request closes
     └── actions/setup/              # The toolchain, sccache, cargo tools, and rust-cache of a CI job
 ```
 
