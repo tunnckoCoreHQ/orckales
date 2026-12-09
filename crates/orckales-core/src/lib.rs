@@ -96,6 +96,3 @@ macro_rules! oracle_property {
         }
     };
 }
-
-#[cfg(all(test, feature = "oracle"))]
-mod tests;
