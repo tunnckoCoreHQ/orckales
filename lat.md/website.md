@@ -93,7 +93,7 @@ A request with `Accept: text/markdown` gets the Markdown copy of the page. Two T
 - A URL rewrite rule maps a request with `Accept: text/markdown` to the file `<path>.md`, and `/` to `/index.md`.
 - A response header rule adds `Vary: Accept`, so a cache keeps the two forms apart.
 
-Blume writes the copy of a page next to it, as `<path>.md`. A path with no page gets the `404.html` of Blume, because the static assets have no rule for Markdown.
+Blume writes the copy of a page next to it, as `<path>.md`. A path with no page gets the HTML of `404.html` with the status 404, because the static assets have no rule for Markdown. The file `_headers` gives every `*.md` path the type `text/markdown`, so that HTML comes with `Content-Type: text/markdown`.
 
 ## Deploy
 
