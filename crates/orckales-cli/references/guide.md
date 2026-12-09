@@ -189,26 +189,26 @@ The counterexample is the shrunk history. The `replay:` line is the command that
 
 ### Install
 
-Nothing is on crates.io. Depend on the release tag:
+Depend on the release from crates.io:
 
 ```toml
 [dev-dependencies]
-orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1.0" }
+orckales-core = "0.1"
 
 # Only when production counts work or reports a state:
 [dependencies]
-orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1.0", default-features = false }
+orckales-core = { version = "0.1", default-features = false }
 ```
 
 ```sh
-cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli
+cargo install --locked orckales-cli
 cargo install --locked cargo-mutants
 cargo install --locked cargo-llvm-cov             # optional: the gap check needs it for the class `unreached`
 rustup component add llvm-tools-preview           # optional: cargo-llvm-cov needs it
 cargo install --locked cargo-dylint dylint-link   # only for `cargo orckales lint`
 ```
 
-Use the same tag for `orckales-core` and for `orckales-cli`. The gap check refuses a library that writes another version of the evidence records.
+Use the same version of `orckales-core` and `orckales-cli`. The gap check refuses a library that writes another version of the evidence records.
 
 ### Commands
 

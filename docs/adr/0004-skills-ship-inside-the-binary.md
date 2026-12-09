@@ -1,5 +1,5 @@
 ---
-status: superseded by ADR-0007
+status: superseded by ADR-0006
 ---
 
 # Skills ship inside the binary

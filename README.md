@@ -19,10 +19,10 @@ Orckales builds on [proptest](https://github.com/proptest-rs/proptest), [proptes
 
 ## Install
 
-Nothing is on crates.io. Install from this repository at the tag of the release.
+Install the release from crates.io. Use the same version of `orckales-cli` and `orckales-core`: the gap check refuses a library whose evidence protocol differs from its own.
 
 ```sh
-cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli
+cargo install --locked orckales-cli
 cargo install --locked cargo-mutants
 cargo install --locked cargo-llvm-cov             # optional: the gap check needs it for the class `unreached`
 rustup component add llvm-tools-preview           # optional: cargo-llvm-cov needs it
@@ -31,8 +31,10 @@ cargo install --locked cargo-dylint dylint-link   # only for `cargo orckales lin
 
 ```toml
 [dev-dependencies]
-orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1.0" }
+orckales-core = "0.1"
 ```
+
+A merge to `master` that changes the crates publishes a nightly, a prerelease such as `0.2.0-nightly.40`. Cargo picks a nightly only by its exact version: `cargo install --locked orckales-cli --version 0.2.0-nightly.40`, with `orckales-core = "=0.2.0-nightly.40"`.
 
 ## A property
 

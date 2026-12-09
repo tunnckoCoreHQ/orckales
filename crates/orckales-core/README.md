@@ -6,7 +6,7 @@ An oracle property states a law, predicts the result with an independent model, 
 
 ```toml
 [dev-dependencies]
-orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1.0" }
+orckales-core = "0.1"
 ```
 
 ```rust

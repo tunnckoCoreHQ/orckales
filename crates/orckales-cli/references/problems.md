@@ -6,11 +6,11 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 
 ## Installs
 
-**Cargo says `no such command: orckales`.** The CLI is not installed, or its directory is not on `PATH`. Install it with `cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli`. The binary is `cargo-orckales`, and cargo puts it in `~/.cargo/bin` by default.
+**Cargo says `no such command: orckales`.** The CLI is not installed, or its directory is not on `PATH`. Install it with `cargo install --locked orckales-cli`. The binary is `cargo-orckales`, and cargo puts it in `~/.cargo/bin` by default.
 
 **The gap check says `refused cargo-mutants is not installed`.** Run `cargo install --locked cargo-mutants`, and run the gap check again.
 
-**The gap check says that `orckales-core` writes another evidence protocol.** The library and the CLI come from different releases. Install the `orckales-cli` of the tag that the `orckales-core` dependency names.
+**The gap check says that `orckales-core` writes another evidence protocol.** The library and the CLI come from different releases. Install the `orckales-cli` of the version that the `orckales-core` dependency names: `cargo install --locked orckales-cli --version <version>`.
 
 **The toolchain of the repository is older than Rust 1.85.** The crate `orckales-core` uses the 2024 edition, which an older toolchain cannot build. This is the developer's decision. Tell them that the oracle needs Rust 1.85 or later, and that a newer toolchain builds their own code too. Offer to raise the toolchain and then run their suite, to show whether it still passes. Raise it only after they agree.
 

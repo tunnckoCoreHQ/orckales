@@ -79,6 +79,7 @@ orckales/
 ├── examples/demo/                  # A crate under oracle tests with no gap
 ├── docs/                           # This documentation and the ADRs
 ├── GLOSSARY.md                     # A link to `crates/orckales-cli/references/glossary.md`
+├── .sampo/                         # The Sampo setup, `config.toml`, and the pending changesets
 └── .depot/
     ├── workflows/ci.yml            # CI
     └── actions/setup/              # The toolchain, sccache, cargo tools, and rust-cache of a CI job
@@ -131,3 +132,4 @@ orckales/
 - 2026-12-09: `cargo_mutants.rs`, `ownership.rs`, `out.rs`, and `protocol.rs` in the gap check with what each one owns, `source.rs` and the fixtures `scoped` and `calls` in the tree, `clippy.toml` of `orckales-cli`, the folder `run/` of the runtime, `HistoryRef::select`, and `Fnv1a` and the law of a violation in `evidence.rs`
 - 2026-12-09: What `out.rs`, `process.rs`, `journal.rs`, and `coverage.rs` own for the authored mutants and for coverage
 - 2026-12-09: `.depot/` replaces `.circleci/`
+- 2026-12-09: `.sampo/` for releases

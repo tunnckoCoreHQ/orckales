@@ -3,7 +3,7 @@
 The cargo subcommand of [Orckales](https://github.com/tunnckoCoreHQ/orckales), the oracle testing toolkit for Rust. It builds one binary, `cargo-orckales`.
 
 ```sh
-cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli
+cargo install --locked orckales-cli
 ```
 
 | Command | What it does |
