@@ -331,7 +331,8 @@ jobs:
             git commit -q -am "chore(release): update the lockfiles of the fixtures"
             git push origin release/master
           fi
-      # Sampo has no input for the title of a GitHub release.
+      # Sampo has no input for the title of a GitHub release. The asset
+      # `badge.json` feeds the stable badge of the README through badgen.
       - if: steps.sampo.outputs.published == 'true'
         name: Title the GitHub release
         env:
@@ -339,6 +340,8 @@ jobs:
         run: |
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "orckales-cli") | .version')
           gh release edit "v$version" --title "orckales v$version" --latest
+          printf '{"subject":"stable","status":"v%s","color":"cyan"}\n' "$version" > "$RUNNER_TEMP/badge.json"
+          gh release upload "v$version" "$RUNNER_TEMP/badge.json" --clobber
 
   nightly:
     needs: [check, test, lints, plan, binaries]
@@ -391,6 +394,8 @@ jobs:
             printf '## Changes\n\n'
             awk '/^## /{n++; next} n==1' crates/orckales-cli/CHANGELOG.md
           } > "$notes"
+          # The asset `badge.json` feeds the nightly badge of the README through badgen.
+          printf '{"subject":"nightly","status":"v%s","color":"orange"}\n' "$VERSION" > "$RUNNER_TEMP/badge.json"
 
           if gh release view nightly > /dev/null 2>&1; then
             gh release delete nightly --yes
@@ -399,5 +404,6 @@ jobs:
           git push --force origin refs/tags/nightly
           gh release create nightly --prerelease --verify-tag --title "Nightly" --notes-file "$notes" \
             "$RUNNER_TEMP"/assets/* \
+            "$RUNNER_TEMP/badge.json" \
             "target/package/orckales-core-$VERSION.crate" \
             "target/package/orckales-cli-$VERSION.crate"

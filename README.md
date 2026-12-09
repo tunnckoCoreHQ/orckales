@@ -1,8 +1,16 @@
-# Orckales
+![Orckales: state a law, and prove that your tests enforce it](.github/assets/hero.png)
+
+# Orckales [![license](https://badgen.net/github/license/tunnckoCoreHQ/orckales)](LICENSE) [![docs.rs](https://badgen.net/badge/docs.rs/orckales-core/blue?icon=rust)](https://docs.rs/orckales-core)
+
+[![depot ci](https://badgen.net/github/checks/tunnckoCoreHQ/orckales/master?label=depot%20ci&icon=https://depot.dev/favicon-dark/favicon.svg)](https://github.com/tunnckoCoreHQ/orckales/commits/master)
+[![nightly publish](https://badgen.net/github/checks/tunnckoCoreHQ/orckales/master/CI%20%2F%20nightly?label=nightly%20publish)](https://github.com/tunnckoCoreHQ/orckales/releases/tag/nightly)
+[![stable publish](https://badgen.net/github/checks/tunnckoCoreHQ/orckales/master/CI%20%2F%20release?label=stable%20publish)](https://github.com/tunnckoCoreHQ/orckales/releases/latest)
+[![stable](https://badgen.net/https/github.com/tunnckoCoreHQ/orckales/releases/latest/download/badge.json)](https://crates.io/crates/orckales-cli)
+[![nightly](https://badgen.net/https/github.com/tunnckoCoreHQ/orckales/releases/download/nightly/badge.json)](https://github.com/tunnckoCoreHQ/orckales/releases/tag/nightly)
 
 Oracle testing for Rust. You state a law of your code, and Orckales proves that your tests enforce it.
 
-The docs are at [orckales.wgw.lol](https://orckales.wgw.lol/docs): a guide, the reference documents, and the skills for coding agents.
+**Thank you, [Depot CI](https://depot.dev/products/ci), for powering our builds, deployments, and publishing.**
 
 A test in Orckales has four parts that keep their jobs apart. A model predicts the result without production. A driver runs real production and records what a caller can see. A check compares the two, and only the check can fail a law. A calibration plants a wrong answer that the check must reject. A gap check then changes your production code, one mutant at a time, and reports each change that no law rejects.
 

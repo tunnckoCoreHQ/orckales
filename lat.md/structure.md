@@ -102,6 +102,7 @@ orckales/
 ├── lat.md/                         # This knowledge base and the ADRs
 ├── GLOSSARY.md                     # A link to `docs/reference/glossary.md`
 ├── .sampo/                         # The Sampo setup, `config.toml`, and the pending changesets
+├── .github/assets/                 # The hero of the README and the social preview of the repository, both screenshots of the landing page
 └── .depot/
     ├── workflows/ci.yml            # CI
     ├── workflows/preview-cleanup.yml  # Deletes the preview of the site when its pull request closes
