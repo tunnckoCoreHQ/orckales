@@ -88,12 +88,17 @@ The file `_headers` that Blume writes to `dist` sets the content type of the Mar
 
 ### Markdown for agents
 
-A request with `Accept: text/markdown` gets the Markdown copy of the page. Two Transform Rules on the zone `wgw.lol` do this. They live in the dashboard of Cloudflare, outside this repository.
+A request with `Accept: text/markdown` gets the Markdown copy of the page. Transform Rules on the zone `wgw.lol` do this, outside this repository.
 
-- A URL rewrite rule maps a request with `Accept: text/markdown` to the file `<path>.md`, and `/` to `/index.md`.
-- A response header rule adds `Vary: Accept`, so a cache keeps the two forms apart.
+The rules live in the dashboard of Cloudflare and match `orckales.wgw.lol` and its preview hosts. The plan of the zone is Free, so the rules use no regex.
 
-Blume writes the copy of a page next to it, as `<path>.md`. A path with no page gets the HTML of `404.html` with the status 404, because the static assets have no rule for Markdown. The file `_headers` gives every `*.md` path the type `text/markdown`, so that HTML comes with `Content-Type: text/markdown`.
+- A URL rewrite rule maps a request with `Accept: text/markdown` to the file `<path>.md`. It skips a path with a dot or a trailing slash.
+- A URL rewrite rule maps `/` with `Accept: text/markdown` to `/index.md`.
+- A response header rule adds `Vary: Accept` to a path with no dot, so a cache keeps the two forms apart.
+- A response header rule sets `Content-Type: text/html; charset=utf-8` on a 404. The static assets answer a missing path with `404.html`, and the file `_headers` would type a missing `<path>.md` as Markdown.
+- A response header rule sets `X-Robots-Tag: noindex` on the preview hosts.
+
+Blume writes the copy of a page next to it, as `<path>.md`. A Markdown request for a path with no page gets the HTML of `404.html` with the status 404.
 
 ## Deploy
 
@@ -109,7 +114,9 @@ Before a deploy, the job runs `pnpm lat` and `pnpm build`. Both commands of `cf`
 
 A preview upload uses the domains that exist on the Worker and does not apply the domains of the config. The setting `previews: true` of the domain takes effect at the next deploy of production. Cloudflare then creates the wildcard DNS record and certificate `*.orckales.wgw.lol`.
 
-Cloudflare does not add `X-Robots-Tag: noindex` to a preview on a custom domain. Each page of a preview has the canonical URL of its page in production, because `deployment.site` in the Blume config is `https://orckales.wgw.lol`.
+Cloudflare does not add `X-Robots-Tag: noindex` to a preview on a custom domain, so a Transform Rule adds it. Each page of a preview also has the canonical URL of its page in production, because `deployment.site` in the Blume config is `https://orckales.wgw.lol`.
+
+A pull request that closes before the job `site` deployed has no preview. The delete then gets the error 10025, `Preview not found`, and the job passes.
 
 The delete runs in a workflow of its own, because Depot CI posts one check for each job of a run. It checks out the default branch, because the branch of a closed pull request can be gone. Its concurrency group is the group of the CI run of the same pull request, so a run in progress stops and cannot deploy the preview again after the delete.
 

@@ -47,5 +47,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: site/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # A pull request that closed before the job `site` deployed has no
+      # preview. Cloudflare answers that with the error 10025.
       - name: Delete the preview
-        run: pnpm exec cf previews delete "pr-${{ github.event.pull_request.number }}" --worker orckales-site --force
+        run: |
+          out=$(pnpm exec cf previews delete "pr-${{ github.event.pull_request.number }}" --worker orckales-site --force 2>&1) && status=0 || status=$?
+          echo "$out"
+          if [ "$status" -ne 0 ]; then grep -q '10025' <<<"$out"; fi
