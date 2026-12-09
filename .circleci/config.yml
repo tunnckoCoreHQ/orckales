@@ -1,5 +1,17 @@
 version: 2.1
 
+# CI of the Orckales workspace, on Linux.
+#
+#   check    fmt and clippy on the workspace and on the weak fixture, then a
+#            publish dry run of the two published crates.
+#   test     every test, which includes the gap check on the weak fixture,
+#            then the gap check on the demo, which must find no gap.
+#   lints    the oracle lints: their own tests on their nightly toolchain,
+#            then `cargo orckales lint` through the real binary.
+#
+# rust-toolchain.toml picks the Rust version. The cache keeps the toolchains
+# and the installed tools, so they download only when a version changes.
+
 executors:
   linux:
     docker:
@@ -28,6 +40,7 @@ commands:
             export PATH="$HOME/.cargo/bin:$PATH"
             rustup toolchain install
             rustc --version | tee rust-version
+  # Installs a cargo tool into ~/tools, which the cache keeps.
   tool:
     parameters:
       crate:
