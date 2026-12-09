@@ -4,18 +4,18 @@
 
 ## Add it to a package
 
-Nothing is on crates.io. Depend on the repository at the tag of the release.
+Depend on the release from crates.io, at the version of the installed `cargo orckales`.
 
 ```toml
 [dev-dependencies]
-orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1.0" }
+orckales-core = "0.1"
 ```
 
 Production code that counts work or reports a state needs the two ambient functions only. Add the crate without its default features, which builds neither proptest nor serde:
 
 ```toml
 [dependencies]
-orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1.0", default-features = false }
+orckales-core = { version = "0.1", default-features = false }
 ```
 
 | Feature | Builds |

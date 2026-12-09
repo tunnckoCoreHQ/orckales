@@ -31,17 +31,17 @@ Find out, and tell the developer:
 
 ## 2. Install the release
 
-Nothing is on crates.io. Install from the Orckales repository at the tag of the release. Add the library to the package that holds the code under test:
+Install the release from crates.io. Every line names the version that `cargo orckales --version` prints, here `<version>`. The gap check refuses a library whose evidence protocol differs from its own. Add the library to the package that holds the code under test:
 
 ```toml
 [dev-dependencies]
-orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1.0" }
+orckales-core = "<version>"
 ```
 
 Install the commands. They go to cargo's bin directory, outside the repository, and each one takes a few minutes to build:
 
 ```sh
-cargo install --locked --git https://github.com/tunnckoCoreHQ/orckales --tag v0.1.0 orckales-cli
+cargo install --locked orckales-cli --version <version>
 cargo install --locked cargo-mutants
 cargo install --locked cargo-llvm-cov             # optional: the gap check needs it for the class `unreached`
 rustup component add llvm-tools-preview           # optional: cargo-llvm-cov needs it
@@ -53,12 +53,12 @@ cargo install --locked cargo-dylint dylint-link   # only for `cargo orckales lin
 
   ```toml
   [dependencies]
-  orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1.0", default-features = false }
+  orckales-core = { version = "<version>", default-features = false }
   ```
 
 - If an install fails, the toolchain is older than Rust 1.85, or the package does not build with the new dependency, run `cargo orckales docs problems`.
 
-**To upgrade,** change the tag in every `Cargo.toml` line and in the `cargo install` command, to the same new tag. The gap check refuses a library whose evidence protocol differs from its own. Then replace the block of step 4, and rerun the gap check (step 7). To refresh the pointers of step 5, delete the pointer files that `--write` wrote and run it again, because it skips a file that exists.
+**To upgrade,** change the version in every `Cargo.toml` line and in the `cargo install` command, to the same new version. Then replace the block of step 4, and rerun the gap check (step 7). To refresh the pointers of step 5, delete the pointer files that `--write` wrote and run it again, because it skips a file that exists.
 
 **Done when** `cargo orckales --version` and `cargo mutants --version` print a version, the package builds with the dependency, and the developer has both versions.
 
@@ -162,7 +162,7 @@ Run `cargo orckales docs gaps` once and read it. It has every flag, output line,
 
 Tell the developer:
 
-- what was installed, with the release tag and the versions, and where the repository changed
+- what was installed, with the versions, and where the repository changed
 - which pointers were written, and where
 - the first oracle's law and its result
 - the gap check's totals, and every gap left, grouped as:

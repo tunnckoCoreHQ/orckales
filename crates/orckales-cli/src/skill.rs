@@ -7,11 +7,8 @@ use crate::gaps::protocol::{EXIT_ERROR, EXIT_REFUSED, exit};
 const ROUTER: &str = "orckales";
 const SKILL_PREFIX: &str = "orckales-";
 const INSTALL: &str = concat!(
-    "cargo install --locked --git ",
-    env!("CARGO_PKG_REPOSITORY"),
-    " --tag v",
-    env!("CARGO_PKG_VERSION"),
-    " orckales-cli"
+    "cargo install --locked orckales-cli --version ",
+    env!("CARGO_PKG_VERSION")
 );
 
 const SKILLS: [(&str, &str); 6] = [

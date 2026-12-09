@@ -29,4 +29,4 @@ cargo publish --workspace --dry-run
 - The skills in `crates/orckales-cli/skills` and the documents in `crates/orckales-cli/references` are the product's documents for users and their agents. A change to a flag, an output line, a class, or a public type updates them in the same commit.
 - The example in `examples/demo` has no gap, and CI fails when it gets one. A change to the runtime or to the gap check keeps it at zero gaps.
 - The fixture in `crates/orckales-cli/tests/fixtures/weak` is weak on purpose. Do not strengthen its oracles.
-- Nothing is uploaded to crates.io. A release is a git tag.
+- A change to `orckales-core` or `orckales-cli` that users see adds a changeset: `sampo add`, or a file in `.sampo/changesets/`. `docs/development.md` covers the release.

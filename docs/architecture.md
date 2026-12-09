@@ -164,14 +164,13 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - **Existing engines**: Orckales builds on proptest, proptest-state-machine, cargo-mutants, and dylint. See [ADR-0001](adr/0001-build-on-existing-rust-tools.md).
 - **What kills a mutant**: only a law's verdict in a unit that replays. See [ADR-0002](adr/0002-only-a-law-verdict-that-replays-kills-a-mutant.md).
 - **Calibration at compile time**: calibrations are methods that turn a `Property` into a `Calibrated`. See [ADR-0003](adr/0003-calibrations-are-methods-on-the-property.md).
-- **Skills and reference documents in the binary**: both are part of `cargo-orckales`, each has its own command, and `skill --write` writes pointers. See [ADR-0007](adr/0007-skills-and-reference-documents-have-a-command-each.md).
+- **Skills and reference documents in the binary**: both are part of `cargo-orckales`, each has its own command, and `skill --write` writes pointers. See [ADR-0006](adr/0006-skills-and-reference-documents-have-a-command-each.md).
 - **Oracle files by content**: a file is an oracle file when it declares a property. See [ADR-0005](adr/0005-an-oracle-file-is-known-by-its-content.md).
-- **Releases are git tags**: nothing is uploaded to crates.io. See [ADR-0006](adr/0006-releases-are-git-tags.md).
 
 ## Changes Log
 
 - 2026-12-08: Initial documentation
-- 2026-12-08: The reference documents have their own command, by ADR-0007
+- 2026-12-08: The reference documents have their own command, by ADR-0006
 - 2026-12-08: A hand-written `Sequence` that breaks a precondition fails its history as a framework error
 - 2026-12-08: `ORCKALES_RUNS_MULTIPLIER` multiplies the run budget of the random campaign
 - 2026-12-08: The gap check runs authored mutants in place, with a journal and a lock on the report directory
@@ -179,3 +178,4 @@ With `ORCKALES_BASELINE` set, the run is a mutant run. It reads the baseline wor
 - 2026-12-09: The gap check measures coverage with cargo-llvm-cov, for the class `unreached`
 - 2026-12-09: The runtime as the folder `run/`, the route `no history`, the law of a violation in `Outcome`, the class `excluded`, and `OutDirectory`, `Line`, and `Output` in the key abstractions
 - 2026-12-09: `OutDirectory::prepare` takes the lock of the report directory, and `Line` has the notes of the journal and of coverage
+- 2026-12-09: Releases go to crates.io, so the decision on git-tag releases is gone, and the ADR on the commands of skills and reference documents is ADR-0006

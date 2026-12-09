@@ -17,6 +17,7 @@ This file covers the tools a contributor needs, the commands that CI runs, and h
 | cargo-llvm-cov 0.9.4 | `cargo test`, because `crates/orckales-cli/tests/gaps.rs` asserts the class `unreached`, which the gap check gives only with coverage. | `cargo install --locked cargo-llvm-cov@0.9.4` |
 | llvm-tools-preview | cargo-llvm-cov. It is a rustup component, and `rust-toolchain.toml` lists it. | `rustup component add llvm-tools-preview` |
 | cargo-dylint and dylint-link 6.4.0 | The lints only. | `cargo install --locked cargo-dylint@6.4.0 dylint-link@6.4.0` |
+| sampo 0.26.0 | Adding a changeset with `sampo add`. A changeset is also a file you can write by hand. | `cargo install --locked sampo@0.26.0` |
 
 The gap check and its tests run on Unix only. They use process groups and signals.
 
@@ -56,9 +57,16 @@ To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` 
 
 ## Release
 
-1. Set `version` in the root `Cargo.toml` and in the `orckales-core` dependency of `crates/orckales-cli/Cargo.toml`.
-2. Merge to `master` with green CI.
-3. Push the tag `v<version>`. `cargo orckales lint` fetches the lints at that tag, and the install commands in the skills name it.
+[Sampo](https://github.com/bruits/sampo) versions the two published crates, `orckales-core` and `orckales-cli`, as one group: they always have the same version. `.sampo/config.toml` holds the setup. The demo is not published.
+
+1. A PR that changes what users get adds a changeset: run `sampo add`, or write a file in `.sampo/changesets/` that names `cargo/orckales-core` and `cargo/orckales-cli` with `patch`, `minor`, or `major`, and a line for the changelog.
+2. When a push to `master` adds a changeset, the job `nightly` publishes both crates as `<version>-nightly.<commit count>`, where `<version>` is the version of the release PR. It pushes the tag `v<version>-nightly.<count>` and creates a GitHub prerelease. Cargo takes a nightly only by its exact version.
+3. On every push to `master`, the job `release` opens or updates the release PR, "chore: release orckales", from the branch `release/master`. That PR sets the version and writes the `CHANGELOG.md` of each crate.
+4. A merge of the release PR publishes both crates to crates.io, pushes the tags `v<version>` and `orckales-core-v<version>`, and creates the GitHub release of `orckales-cli`.
+
+`cargo orckales lint` fetches the lints at the tag `v<version>` of its own version, so every published version has that tag.
+
+The crates.io token is the Depot CI secret `CARGO_REGISTRY_TOKEN`, for the branch `master` of this repository only.
 
 ## Changes Log
 
@@ -67,3 +75,4 @@ To bless a UI test of the lints, run its test, then copy the `.stage-id.stderr` 
 - 2026-12-08: Added the `authored` fixture
 - 2026-12-09: cargo-llvm-cov and `llvm-tools-preview` are prerequisites of `cargo test`, and the fixture `unreached`
 - 2026-12-09: What to remove before the publish dry run after a change to `orckales-core`, and the convention for an output line of the gap check
+- 2026-12-09: Releases go through Sampo changesets, a nightly on each merge that adds one, and a release PR
