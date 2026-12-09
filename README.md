@@ -10,7 +10,7 @@
 
 Oracle testing for Rust. You state a law of your code, and Orckales proves that your tests enforce it.
 
-**CI runs on [Depot CI](https://depot.dev/products/ci). Thank you, Depot!**
+**Powered by [Depot CI](https://depot.dev/products/ci). Thank you, Depot!**
 
 A test in Orckales has four parts that keep their jobs apart. A model predicts the result without production. A driver runs real production and records what a caller can see. A check compares the two, and only the check can fail a law. A calibration plants a wrong answer that the check must reject. A gap check then changes your production code, one mutant at a time, and reports each change that no law rejects.
 
