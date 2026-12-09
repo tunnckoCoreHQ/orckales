@@ -25,11 +25,12 @@ name: CI
 #             `<version>-nightly.<UTC date>.<commit count>`, tags it, and
 #             replaces the GitHub prerelease on the tag `nightly`.
 #
-# Three caches keep the jobs fast. sccache keeps every compiled crate in
+# Four caches keep the jobs fast. sccache keeps every compiled crate in
 # Depot Cache, shared by all jobs and branches. rust-cache keeps the registry
 # and the dependencies in `target`, saved by runs outside pull requests. The
 # tools and the nightly toolchain of the lints have a cache keyed by their
-# versions.
+# versions. The build that dylint makes of the lints has a cache keyed by the
+# lockfiles and by that toolchain.
 
 on:
   push:
@@ -93,10 +94,21 @@ jobs:
         with:
           cache: ${{ matrix.part }}
           tools: cargo-mutants@27.1.0 cargo-llvm-cov@0.9.4
+      # The setup action turns incremental builds off, because sccache cannot
+      # keep them. It cannot keep the build of a mutant either: cargo-mutants
+      # builds each one in a new copy of the package. The two steps below turn
+      # incremental builds on again, which makes the build of a mutant three
+      # times as fast.
       - if: matrix.part == 'tests'
+        env:
+          CARGO_INCREMENTAL: 1
+          SCCACHE_ALLOW_INCREMENTAL: 1
         run: cargo test
       - if: matrix.part == 'demo'
         name: Gap check of the demo
+        env:
+          CARGO_INCREMENTAL: 1
+          SCCACHE_ALLOW_INCREMENTAL: 1
         run: cargo run -p orckales-cli -- orckales gaps -p orckales-demo --deny-gaps
       - uses: actions/upload-artifact@v7
         if: always() && matrix.part == 'demo'
@@ -121,6 +133,12 @@ jobs:
           cache: lints
           tools: cargo-dylint@6.4.0 dylint-link@6.4.0
           workspaces: crates/orckales-lints -> target
+      # dylint builds the lints under `target/dylint`, which rust-cache
+      # removes when it saves.
+      - uses: actions/cache@v6
+        with:
+          path: target/dylint
+          key: lints-dylint-${{ hashFiles('crates/orckales-lints/Cargo.lock', 'crates/orckales-lints/rust-toolchain.toml', 'Cargo.lock', 'crates/orckales-cli/tests/fixtures/weak/Cargo.lock') }}
       - name: Install the toolchain of the lints
         working-directory: crates/orckales-lints
         run: rustup toolchain install
