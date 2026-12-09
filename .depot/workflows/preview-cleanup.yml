@@ -20,6 +20,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   delete:
@@ -54,3 +55,9 @@ jobs:
           out=$(pnpm exec cf previews delete "pr-${{ github.event.pull_request.number }}" --worker orckales-site --force 2>&1) && status=0 || status=$?
           echo "$out"
           if [ "$status" -ne 0 ]; then grep -q '\[10025\] Preview not found' <<<"$out"; fi
+      # The comment of the job `site` now points at a deleted preview.
+      - name: Mark the preview comment
+        uses: ./.depot/actions/preview-comment
+        with:
+          message: "**Site preview:** deleted, because this pull request closed."
+          create: "false"
