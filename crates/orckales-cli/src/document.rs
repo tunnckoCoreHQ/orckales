@@ -14,6 +14,33 @@ pub struct Document {
     pub content: &'static str,
 }
 
+pub fn frontmatter(content: &str) -> Option<&str> {
+    let rest = content.strip_prefix("---\n")?;
+    let end = rest.find("\n---\n")?;
+
+    Some(&rest[..end])
+}
+
+pub fn body(content: &str) -> &str {
+    match frontmatter(content) {
+        Some(frontmatter) => {
+            content["---\n".len() + frontmatter.len() + "\n---\n".len()..].trim_start()
+        }
+        None => content,
+    }
+}
+
+pub fn description(content: &str) -> String {
+    frontmatter(content)
+        .and_then(|frontmatter| {
+            frontmatter
+                .lines()
+                .find_map(|line| line.strip_prefix("description:"))
+        })
+        .map(|description| description.trim().trim_matches('"').to_string())
+        .unwrap_or_default()
+}
+
 pub fn print(text: impl Display) {
     if writeln!(std::io::stdout(), "{text}").is_err() {
         std::process::exit(Interrupt::Pipe.exit_code().into());

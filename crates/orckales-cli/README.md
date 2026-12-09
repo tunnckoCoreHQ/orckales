@@ -20,7 +20,7 @@ cargo install --locked orckales-cli
 
 The gap check needs `cargo-mutants` on the path, and the lints need `cargo-dylint` and `dylint-link`. The gap check runs on Unix systems.
 
-The skills and reference documents are part of the binary, so they match the release that prints them. `cargo orckales docs gaps` documents every flag, output line, class, file, and exit code of the gap check.
+The skills and reference documents are part of the binary, so they match the release that prints them. The site at [orckales.wgw.lol](https://orckales.wgw.lol/docs) publishes the same documents with a guide. The command `cargo orckales docs gaps` documents every flag, output line, class, file, and exit code of the gap check.
 
 ## License
 

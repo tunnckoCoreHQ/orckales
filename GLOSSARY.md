@@ -1,1 +1,1 @@
-crates/orckales-cli/references/glossary.md
+docs/reference/glossary.md

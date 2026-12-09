@@ -1,33 +1,58 @@
 ---
-updated: 2026-12-08
+description: Oracle testing for Rust. You state a law of your code, and Orckales proves that your tests enforce it.
+sidebar:
+  label: Introduction
 ---
 
-# Documentation Index
+# Orckales
 
-> Last updated: 2026-12-08
+A law is a promise of the code that a reader could check from an observation. An oracle enforces a law with four parts that keep their jobs apart:
 
-This directory describes how Orckales is built. The documents for users of Orckales are the skills and reference documents under `crates/orckales-cli/`, which `cargo orckales skill <name>` and `cargo orckales docs <name>` print.
+- The model predicts the result without production.
+- The driver runs real production and records what a caller can see.
+- The check compares the two. Only the check can fail a law.
+- A calibration plants a wrong answer that the check must reject.
 
-## Reading Order for New Agents
+The gap check then changes your production code, one mutant at a time, and reports each change that no law rejects.
 
-1. **[overview.md](overview.md)**: what the project is for and where it starts
-2. **[structure.md](structure.md)**: where each part lives
-3. **[architecture.md](architecture.md)**: how a property runs and how the gap check runs
+## The parts of Orckales
 
-## All Documentation
+Orckales is one product in three parts.
 
-| Document | Description |
+| Part | What it is |
 | --- | --- |
-| [overview.md](overview.md) | Purpose, stack, key concepts, entry points |
-| [structure.md](structure.md) | The directory tree, key files, module boundaries |
-| [architecture.md](architecture.md) | The two halves, the data flow, the evidence protocol |
-| [development.md](development.md) | Tools, the commands CI runs, conventions, release steps |
-| [GLOSSARY.md](../GLOSSARY.md) | The terms of oracle testing |
-| [adr/](adr/) | The decisions that shaped the design |
-| [references/api.md](../crates/orckales-cli/references/api.md) | The library API, as shipped to users |
-| [references/gaps.md](../crates/orckales-cli/references/gaps.md) | The gap check, as shipped to users |
+| `orckales-core` | The library that you write an oracle file with. |
+| `cargo orckales` | The cargo subcommand: the gap check, the lints, the skills, and the reference documents. |
+| `orckales_lints` | The lints that keep an oracle file to properties only. |
 
-## Changes Log
+Orckales builds on [proptest](https://github.com/proptest-rs/proptest), [proptest-state-machine](https://crates.io/crates/proptest-state-machine), [cargo-mutants](https://github.com/sourcefrog/cargo-mutants), and [dylint](https://github.com/trailofbits/dylint). It is what [TanStack Oracles](https://github.com/TanStack/oracles) is for TypeScript.
 
-- 2026-12-08: Initial documentation
-- 2026-12-08: `cargo orckales docs` prints the reference documents
+## What it adds to those tools
+
+- **A law record on every property.** The statement, its authority, its limits, and the production code the property owns. A property without one does not run.
+- **Calibration.** A planted wrong answer that the check must reject under the named law. A property without a calibration does not compile.
+- **Reach.** Declared states that constructed histories must enter, so a law is tested where it matters.
+- **Ownership.** The gap check judges a mutant only with the properties that own its code.
+- **The law that rejected each mutant.** A panic, a timeout, and a random hit are gaps, not kills.
+- **A work bound.** A mutant that only removes a fast path gives the same answers. It still fails, under the law `work bound`.
+- **One protocol for agents.** Fixed output lines, exit codes, and one seed for the baseline and every mutant.
+- **Agent skills and docs in the binary.** The commands `cargo orckales skill` and `cargo orckales docs` print them, so they match the release in use.
+
+## Where to go next
+
+| You want to | Read |
+| --- | --- |
+| Install the tools | [Install](guide/install.md) |
+| See a whole property and its failure output | [Write a property](guide/property.md) |
+| Find the code that no law judges | [Run the gap check](guide/gap-check.md) |
+| Know each command | [Commands](guide/commands.md) |
+| Give the work to a coding agent | [Coding agents](guide/agents.md) |
+| Learn what an oracle is, and what makes one strong | [Oracle guide](reference/guide.md) |
+| Look a term up | [Glossary](reference/glossary.md) |
+
+## Limits
+
+- Call sequences are sequential. Orckales does not generate concurrent schedules.
+- The gap check runs on Unix systems, and CI tests it on Linux.
+- The gap check builds the package with its default features, unless a flag names other features.
+- Ownership does not follow calls. A helper belongs to a property only when an `owns` entry names its file or its path.

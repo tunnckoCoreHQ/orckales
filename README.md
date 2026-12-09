@@ -2,6 +2,8 @@
 
 Oracle testing for Rust. You state a law of your code, and Orckales proves that your tests enforce it.
 
+The docs are at [orckales.wgw.lol](https://orckales.wgw.lol/docs): a guide, the reference documents, and the skills for coding agents.
+
 A test in Orckales has four parts that keep their jobs apart. A model predicts the result without production. A driver runs real production and records what a caller can see. A check compares the two, and only the check can fail a law. A calibration plants a wrong answer that the check must reject. A gap check then changes your production code, one mutant at a time, and reports each change that no law rejects.
 
 Orckales builds on [proptest](https://github.com/proptest-rs/proptest), [proptest-state-machine](https://crates.io/crates/proptest-state-machine), [cargo-mutants](https://github.com/sourcefrog/cargo-mutants), and [dylint](https://github.com/trailofbits/dylint). It is what [TanStack Oracles](https://github.com/TanStack/oracles) is for TypeScript.
@@ -96,7 +98,7 @@ oracle_property!(
 );
 ```
 
-`cargo test` runs it. A failure prints the law, the minimal counterexample, and the command that replays it. This is the output for a `slugify` that writes one hyphen for each space:
+The command `cargo test` runs it. A failure prints the law, the minimal counterexample, and the command that replays it. This is the output for a `slugify` that writes one hyphen for each space:
 
 ```text
 oracle property "slug-text" failed in 3 of 6 units
@@ -168,9 +170,9 @@ orckales: gap crashed L5 m5aebd4b2 replace /= with *= in width
 orckales: done completed, 18 gaps, report target/orckales/orckales-weak/summary.md
 ```
 
-cargo-mutants makes the mutants. To add a mutant of your own design, write it as a JSON file that names the source file, the text to find, and the text that replaces it, and give the directory of such files with `--mutants <dir>`. The check applies each one in place, judges it as the others, and restores the file. `--only <id>` runs named mutants again, and the output marks such a run as partial.
+cargo-mutants makes the mutants. To add a mutant of your own design, write it as a JSON file that names the source file, the text to find, and the text that replaces it, and give the directory of such files with `--mutants <dir>`. The check applies each one in place, judges it as the others, and restores the file. The flag `--only <id>` runs named mutants again, and the output marks such a run as partial.
 
-The exit code is 0 for a completed run, 1 for gaps with `--deny-gaps`, 2 for a refused run, and 3 for a tool error. `cargo orckales docs gaps` documents every flag, line, class, and file.
+The exit code is 0 for a completed run, 1 for gaps with `--deny-gaps`, 2 for a refused run, and 3 for a tool error. The [gap check reference](https://orckales.wgw.lol/docs/reference/gaps) documents every flag, line, class, and file, and `cargo orckales docs gaps` prints the same text.
 
 ## Commands
 
@@ -199,7 +201,9 @@ Tell your agent to run `cargo orckales skill`. It prints the entry skill, which 
 | [crates/orckales-cli](crates/orckales-cli) | The binary `cargo-orckales`, with the skills and the reference documents. |
 | [crates/orckales-lints](crates/orckales-lints) | The dylint lints. |
 | [examples/demo](examples/demo) | A small crate under oracle tests with no gap. CI keeps it at zero gaps. |
-| [docs](docs/index.md) | How Orckales is built, and the decisions behind it. |
+| [docs](docs/index.md) | The product docs: the guide, the reference documents, and the skills. The site and the binary publish them. |
+| [site](site) | The site at [orckales.wgw.lol](https://orckales.wgw.lol), built with Blume. |
+| [lat.md](lat.md/lat.md) | How Orckales is built, and the decisions behind it. |
 
 ## Limits
 

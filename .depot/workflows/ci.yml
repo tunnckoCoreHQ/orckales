@@ -150,6 +150,50 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: cargo test -p orckales-cli --test lint -- --ignored
 
+  # The docs site, in `site`. The job checks the knowledge base in `lat.md`,
+  # builds the site from `docs`, and deploys it to Cloudflare: a preview for a
+  # pull request, and production for a push to master. A pull request from a
+  # fork gets no secret, so its job builds the site and skips the deploy.
+  #
+  # Two caches keep the job fast: the pnpm store, keyed on the lockfile, and
+  # the render cache of Blume, keyed on what the site is built from.
+  site:
+    runs-on: depot-ubuntu-24.04-4
+    defaults:
+      run:
+        working-directory: site
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: site/.node-version
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v6
+        with:
+          path: |
+            site/.blume/.cache
+            site/node_modules/.cache/blume
+          key: blume-${{ hashFiles('site/pnpm-lock.yaml') }}-${{ hashFiles('docs/**', 'site/blume.config.ts', 'site/pages/**', 'site/public/**') }}
+          restore-keys: |
+            blume-${{ hashFiles('site/pnpm-lock.yaml') }}-
+      - name: Check the knowledge base
+        run: pnpm lat
+      - run: pnpm build
+      - name: Deploy a preview
+        if: github.event_name == 'pull_request' && env.CLOUDFLARE_API_TOKEN != ''
+        run: pnpm exec cf previews deploy --preview-name "pr-${{ github.event.pull_request.number }}"
+      - name: Deploy to production
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: pnpm exec cf deploy
+
   plan:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: depot-ubuntu-24.04
