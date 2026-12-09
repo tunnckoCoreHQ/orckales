@@ -154,6 +154,7 @@ jobs:
   # builds the site from `docs`, and deploys it to Cloudflare: a preview for a
   # pull request, and production for a push to master. A pull request from a
   # fork gets no secret, so its job builds the site and skips the deploy.
+  # preview-cleanup.yml deletes the preview when the pull request closes.
   #
   # Two caches keep the job fast: the pnpm store, keyed on the lockfile, and
   # the render cache of Blume, keyed on what the site is built from.

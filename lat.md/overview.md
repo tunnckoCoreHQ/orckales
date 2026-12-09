@@ -17,7 +17,7 @@ Orckales is written in Rust and builds on four existing Rust tools. The site is 
 | Coverage | `cargo-llvm-cov` 0.9, run as a child process, optional |
 | Lints | `dylint` 6, on the nightly toolchain that [[crates/orckales-lints/rust-toolchain.toml]] pins |
 | Command line | `clap` 4 |
-| Docs site | Blume 2, built with pnpm and Node, served by a Cloudflare Worker. See [[website]] |
+| Docs site | Blume 2, built with pnpm and Node, served as Workers Static Assets on Cloudflare. See [[website]] |
 | Knowledge base | lat.md, checked with `lat-core check` |
 | CI | Depot CI on Linux, [[.depot/workflows/ci.yml]] |
 

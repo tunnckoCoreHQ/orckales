@@ -1,6 +1,6 @@
 # The site
 
-The site at https://orckales.wgw.lol has a landing page and the product documents. Blume builds it from the folder `docs`, and a Cloudflare Worker serves it.
+The site at https://orckales.wgw.lol has a landing page and the product documents. Blume builds it from the folder `docs`, and Cloudflare serves the files as Workers Static Assets. The site has no Worker code.
 
 The project of the site is the folder `site`. It has its own `package.json` and lockfile, and it is not a part of the cargo workspace.
 
@@ -20,7 +20,25 @@ A skill has the frontmatter keys `name` and `description`, which Blume does not 
 
 The sidebar is the list `navigation.sidebar.items` in the config. A new page of the guide gets a line there.
 
-The landing page at `/` is [[site/pages/index.astro]]. It uses the layout of Blume for the header and the footer, and its own styles for the rest.
+### The landing page
+
+The landing page at `/` is [[site/pages/index.astro]]. It uses the layout `PageLayout` of Blume for the head and the header, and it has a footer of its own.
+
+The page is styled with the Tailwind v4 of Blume, which scans the `.astro` and `.tsx` files of `site`. It uses the shadcn components `Button` and `Card` from `site/components/ui`, in the style `base-nova` on Base UI. Astro renders them to HTML at build time. The page has no `client:*` directive, so it ships no React. Its one script is the copy button of the install command.
+
+The footer of the landing page is fixed to the bottom of the screen, and the page has a bottom padding of the same height. The footer of the docs pages stays in the flow.
+
+The page tints the tokens of Blume to the navy of the brand with the class `tide`. The docs pages keep the tokens of Blume.
+
+To add a shadcn component, run `pnpm dlx shadcn@4.24.1 add <name>` in `site`. The file [[site/components.json]] holds the setup. The CLI needs each of its aliases to resolve, so the field `imports` of [[site/package.json]] maps `#components/*`, `#hooks/*`, and `#lib/*`. The CLI also refuses to run without [[site/tsconfig.json]], which sets the module resolution for those package imports. No build reads it.
+
+### The theme
+
+The file [[site/theme.css]] is the last layer of the styles of Blume.
+
+- It caps the docs layout at `84rem` and centers it. The header and the footer get the padding that lines their content up with it.
+- It gives the current sidebar link the accent color.
+- It maps the color names of shadcn, such as `primary` and `card`, to the tokens of Blume.
 
 ### For agents
 
@@ -30,18 +48,18 @@ The text of `agents.llmsTxt.details` in the config opens `llms.txt`. It says whe
 
 ## Build
 
-The site builds in two steps: Blume renders the pages, then Vite packs the Worker with the pages as its assets.
+The site builds in two steps: Blume renders the pages, then Vite gives the pages to Cloudflare as static assets.
 
 | Command, in `site` | What it does |
 | --- | --- |
-| `pnpm install` | Installs Blume, Vite, the Cloudflare plugin, `cf`, and `lat-core`. |
+| `pnpm install` | Installs Blume, Vite, the Cloudflare plugin, `cf`, `lat-core`, and the packages of the shadcn components. |
 | `pnpm dev` | Serves the site with reload. |
 | `pnpm build` | Runs `blume build`, which writes the static site to `site/dist`. |
 | `pnpm validate` | Runs `blume validate`, which fails on a link between pages that leads nowhere. |
 | `pnpm lat` | Runs `lat-core check` on this vault. |
 | `pnpm exec cf deploy --dry-run` | Runs the Vite build and shows what a deploy would upload. It sends nothing. |
 
-The config [[site/vite.config.ts]] sets `publicDir` to `dist`. The plugin `@cloudflare/vite-plugin` then takes the pages of Blume as the static assets of the Worker. The site has no Wrangler config. The file [[site/cloudflare.config.ts]] is the only config of the Worker.
+The config [[site/vite.config.ts]] sets `publicDir` to `dist`. The plugin `@cloudflare/vite-plugin` then takes the pages of Blume as the static assets. The site has no Wrangler config. The file [[site/cloudflare.config.ts]] is the only config of the Worker.
 
 The file [[site/.node-version]] pins Node, and the field `packageManager` of [[site/package.json]] pins pnpm. The tool `cf` does not run on Bun.
 
@@ -51,41 +69,56 @@ The folder `site/public` holds two logos, `logo-eye.svg` and `logo-loop.svg`. On
 
 The constant `logo` at the top of [[site/blume.config.ts]] names the file. The config copies that file to `site/public/icon.svg`, because Blume takes the favicon from a file with that name. Git ignores the copy. The landing page shows the same file.
 
-## The Worker
+## Serving
 
-The Worker [[site/src/index.ts]] gives each request to the static assets. It adds one behavior: a request with `Accept: text/markdown` gets the Markdown copy of the page.
-
-Blume writes the copy of a page next to it, as `<path>.md`. The Worker maps the path of the request to that file. A page that does not exist gets `/404.md` with the status 404. Each page response has the header `Vary: Accept`, so a cache keeps the two forms apart.
+The Worker `orckales-site` has static assets and no entrypoint. Cloudflare answers each request from the assets, and no code of the repository runs.
 
 The settings in [[site/cloudflare.config.ts]]:
 
 | Setting | Value | Why |
 | --- | --- | --- |
 | `name` | `orckales-site` | The name of the Worker. The API token of CI is scoped to it. |
-| `domains` | `orckales.wgw.lol` | The custom domain of production. |
+| `domains` | `{ hostname: "orckales.wgw.lol", production: true, previews: true }` | The custom domain serves production, and its subdomains serve the previews. |
 | `workersDev` | `false` | Production has one address. |
-| `previewUrls` | `true` | A preview needs an address on `workers.dev`. |
+| `previewUrls` | `false` | A preview has no address on `workers.dev`. Its address is on the custom domain. |
 | `assets.htmlHandling` | `drop-trailing-slash` | Blume links pages without a trailing slash. |
-| `assets.notFoundHandling` | `404-page` | A path with no file gets the `404.html` of Blume. |
-| `assets.runWorkerFirst` | `true` | Each request goes through the Worker, so it can answer with Markdown. |
+| `assets.notFoundHandling` | `404-page` | A path with no file gets the `404.html` of Blume, with the status 404. |
+
+The file `_headers` that Blume writes to `dist` sets the content type of the Markdown and text files, and the `Link` header of `/`.
+
+### Markdown for agents
+
+A request with `Accept: text/markdown` gets the Markdown copy of the page. Two Transform Rules on the zone `wgw.lol` do this. They live in the dashboard of Cloudflare, outside this repository.
+
+- A URL rewrite rule maps a request with `Accept: text/markdown` to the file `<path>.md`, and `/` to `/index.md`.
+- A response header rule adds `Vary: Accept`, so a cache keeps the two forms apart.
+
+Blume writes the copy of a page next to it, as `<path>.md`. A path with no page gets the `404.html` of Blume, because the static assets have no rule for Markdown.
 
 ## Deploy
 
 The job `site` of [[.depot/workflows/ci.yml]] deploys the site. No release of the crates starts it.
 
-| Event | What the job does |
+| Event | What runs |
 | --- | --- |
-| A pull request | It runs `cf previews deploy --preview-name pr-<number>`. The preview has the address `pr-<number>-orckales-site.<account subdomain>.workers.dev`, and Cloudflare tells search engines not to index it. |
-| A push to `master` | It runs `cf deploy`, which puts the new version on `orckales.wgw.lol`. |
+| A pull request opens or gets a push | The job `site` runs `cf previews deploy --preview-name pr-<number>`. The preview has the address `pr-<number>.orckales.wgw.lol`. |
+| A pull request closes or merges | The workflow [[.depot/workflows/preview-cleanup.yml]] runs `cf previews delete pr-<number>`. No job of CI runs. |
+| A push to `master` | The job `site` runs `cf deploy`, which puts the new version on `orckales.wgw.lol`. |
 
 Before a deploy, the job runs `pnpm lat` and `pnpm build`. Both commands of `cf` run the Vite build themselves.
 
-The job has two caches. The first is the pnpm store, keyed on `site/pnpm-lock.yaml`. The second is the render cache of Blume, in `site/.blume/.cache` and `site/node_modules/.cache/blume`. Its key is a hash of `docs`, the config, the pages, and `site/public`.
+A preview upload uses the domains that exist on the Worker and does not apply the domains of the config. The setting `previews: true` of the domain takes effect at the next deploy of production. Cloudflare then creates the wildcard DNS record and certificate `*.orckales.wgw.lol`.
+
+Cloudflare does not add `X-Robots-Tag: noindex` to a preview on a custom domain. Each page of a preview has the canonical URL of its page in production, because `deployment.site` in the Blume config is `https://orckales.wgw.lol`.
+
+The delete runs in a workflow of its own, because Depot CI posts one check for each job of a run. It checks out the default branch, because the branch of a closed pull request can be gone. Its concurrency group is the group of the CI run of the same pull request, so a run in progress stops and cannot deploy the preview again after the delete.
+
+The job `site` has two caches. The first is the pnpm store, keyed on `site/pnpm-lock.yaml`. The second is the render cache of Blume, in `site/.blume/.cache` and `site/node_modules/.cache/blume`. Its key is a hash of `docs`, the config, the pages, and `site/public`.
 
 ### Secrets
 
-The job reads two Depot CI secrets of the repository, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+The jobs read two Depot CI secrets of the repository, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
-The token is an account-owned API token with two permissions: `Individual Workers Editor` on the Worker `orckales-site`, and `Workers Routes Write` on the zone `wgw.lol`. It cannot create a Worker and it cannot change another Worker. A pull request from a fork gets no secret, so its job builds the site and skips the deploy.
+The token is an account-owned API token with two permissions: `Individual Workers Editor` on the Worker `orckales-site`, and `Workers Routes Write` on the zone `wgw.lol`. It cannot create a Worker and it cannot change another Worker. A pull request from a fork gets no secret, so its job builds the site and skips the deploy, and the cleanup skips it.
 
 A token for one Worker needs that Worker to exist. To move the site to a Worker with another name, deploy once with a login that can create a Worker, then make a new token for it.

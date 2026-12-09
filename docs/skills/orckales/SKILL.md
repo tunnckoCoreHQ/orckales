@@ -16,6 +16,12 @@ A property holds the law record (statement, authority, limits), the production c
 
 This skill is the entry point. Find the row that fits the task, run its command, read what it prints in full, and follow it.
 
+Every row needs the command `cargo orckales`. When it is missing, install it first:
+
+```sh
+cargo install --locked orckales-cli cargo-mutants
+```
+
 ## Skills
 
 | When | Run |

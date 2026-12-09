@@ -1,20 +1,17 @@
-import { bindings, defineConfig } from "cf/config";
+import { defineConfig } from "cf/config";
 
 export default defineConfig({
   worker: {
     name: "orckales-site",
     compatibilityDate: "2026-12-01",
-    entrypoint: "src/index.ts",
-    domains: ["orckales.wgw.lol"],
+    // A preview of a pull request is served at `pr-<number>.orckales.wgw.lol`.
+    domains: [{ hostname: "orckales.wgw.lol", production: true, previews: true }],
     workersDev: false,
-    // A pull request deploys a preview, which needs a preview URL.
-    previewUrls: true,
+    previewUrls: false,
     assets: {
       // Blume links pages without a trailing slash.
       htmlHandling: "drop-trailing-slash",
       notFoundHandling: "404-page",
-      runWorkerFirst: true,
     },
-    env: { ASSETS: bindings.assets() },
   },
 });
