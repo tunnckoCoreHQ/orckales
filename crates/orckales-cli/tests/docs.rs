@@ -1,11 +1,13 @@
 use std::process::{Command, Output};
 
-const REFERENCES: [&str; 13] = [
+const REFERENCES: [&str; 15] = [
     "glossary",
     "checklist",
     "guide",
     "api",
     "gaps",
+    "law-block",
+    "law-worksheet",
     "model-styles",
     "problems",
     "law-discovery",

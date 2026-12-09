@@ -26,9 +26,28 @@ orckales-core = { git = "https://github.com/tunnckoCoreHQ/orckales", tag = "v0.1
 
 ## A whole oracle file
 
-An oracle file is a file that declares a property with `oracle_property!`. The convention is one integration test file for each oracle: `tests/<subject>_oracle.rs`.
+An oracle file is a Rust file in which a line starts with `oracle_property!` or `orckales_core::oracle_property!`. The convention is one integration test file for each oracle, `tests/<subject>_oracle.rs`, because an integration test sees only the public API.
+
+- `tests/slug_oracle.rs` is a test target by itself. Its property `slug_text` is the test `slug_text`.
+- `tests/oracles/slug.rs` is a module. Declare it in `tests/oracles/main.rs` with `mod slug;`. All the modules there build into one test target, and the test is `slug::slug_text`.
+- A law about a private item needs an oracle inside the crate, in a file of its own such as `src/slug_oracle.rs`, declared with `#[cfg(test)] mod slug_oracle;`.
+
+The oracle lints apply to oracle files only, and they know one by that line, not by its name. Keep each property in a file apart from production code and from plain tests, or the lints report those tests. The gap check finds a property by running the tests of the package, so it finds one in any test target.
+
+The file opens with its law block, which `cargo orckales docs law-block` describes. Write strategies, state machines, and observations with the `proptest`, `proptest_state_machine`, `serde`, and `serde_json` that `orckales_core` exports, also when the repository has its own proptest. Then the oracle uses the versions that the runtime uses.
 
 ```rust
+//! This oracle owns the text that `slugify(input)` returns, checked on the
+//! returned `String`. It owns `src/slug.rs`.
+//!
+//! ```text
+//! slugify("Hello, World!")   // "hello-world", the words in lower case joined by "-"
+//! slugify("--a--")           // "a", with no hyphen at an edge
+//! slugify("already-a-slug")  // "already-a-slug"
+//! ```
+//!
+//! The rest of the law block follows here.
+
 use orckales_core::proptest::prelude::*;
 use orckales_core::{
     Histories, HistoryRef, Law, Observer, Oracle, Property, Trace, Verdict, differs,
@@ -172,7 +191,7 @@ Property { .. }
 
 | Method | Wrong answer |
 | --- | --- |
-| `calibrate_trace` | A corrupted copy of the clean trace. The closure returns `None` when nothing applies, which fails the calibration. `Trace::replace` or `Trace::new` makes the copy. |
+| `calibrate_trace` | A corrupted copy of the clean trace. The closure returns `None` when nothing applies, which fails the calibration. `Trace::replace` makes the copy, and it changes the first observation at a checkpoint. `Trace::new` makes any other copy. |
 | `calibrate_driver` | A mutant driver, such as production set up wrongly. The check must reject what it records. A mutant driver that panics rejects nothing. |
 | `with_difference` | Text that the difference of the last calibration's violation must contain. |
 

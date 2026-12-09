@@ -36,6 +36,30 @@ It measures coverage with `cargo-llvm-cov` when that tool is on the path: `cargo
 | `--timeout <SECONDS>` | The seconds the tests of one mutant may run. | 5 times the baseline, and at least 20. |
 | `--deny-gaps` | Exit with 1 when the run completes with gaps. Use it in CI. | Off. |
 
+### In the background
+
+The check builds and tests the package once for each mutant, so a run can take minutes, and a shell may hand you its output only when the run ends. Send the output to a log at a path of its own, and record the process ID:
+
+```sh
+LOG=$(mktemp "${TMPDIR:-/tmp}/orckales-gaps-$(basename "$PWD").XXXXXX")
+cargo orckales gaps -p <package> > "$LOG" 2>&1 &
+PID=$!
+```
+
+Every few seconds, read the lines that are new since you last looked, for example with `tail -n +<next line> "$LOG"`. The log holds the output lines only. If your shell does not keep variables between commands, write the path and the process ID to a file in a scratch directory of your own.
+
+Act on the lines as they arrive, in this order:
+
+1. A `baseline fail` line, or a `blocked` line. Correct that oracle first. The indented lines give the failing unit, its law, its counterexample, and its `replay:` line. See "Provisional results".
+2. A `progress` line whose class is not `killed` or `unviable`. That mutant is a gap. Start on the first gaps while the run goes on.
+3. The `done` line, which ends every run. After `done completed, <n> gaps, report <path>`, read `summary.md` at that path.
+
+Stop a run early only when it is clearly wrong, for example with a gap count far beyond what the oracle owns. Stop it by the process ID you recorded (`kill "$PID"`), and it ends with `done stopped`. Never stop a run by name (`pkill -f orckales`, `killall`). That kills every matching process on the machine, including the runs of other people and other agents.
+
+Other agents may run the check on the same machine at the same time. Give the log of each run a path of its own, never a fixed path under `/tmp`. Two runs on one package of one checkout also share the report directory, and the check refuses the second run while the first one runs. Give a second run its own directory with `--out <dir>`. A run with `--mutants` is the exception: it changes source files of the package, so that checkout takes no second run until the `done` line, as "Authored mutants" says.
+
+`--only`, `--source`, and `--property` make a partial run, and "Partial runs" says how its output shows that. Use one while you iterate, and finish with a full run before you call the gaps closed.
+
 ## What it does
 
 1. It takes the lock of the report directory. While a run has the lock, a second run with the same report directory is refused.
@@ -55,7 +79,7 @@ It measures coverage with `cargo-llvm-cov` when that tool is on the path: `cargo
 A property answers for the code in its `owns` list. An entry is a source file relative to the package, such as `src/slug.rs`, or a path inside the file, such as `src/memo.rs#Memo::get`, `src/memo.rs#Memo`, or `src/slug.rs#is_slug`.
 
 - A file entry owns every mutant in the file.
-- A path entry owns a mutant when the path is a run of whole `::` segments of the function that holds the mutant. Generic parameters do not count: `Memo<K, V>::get` matches `Memo::get`, `Memo`, and `get`.
+- A path entry owns a mutant when the path is a run of whole `::` segments of the function that holds the mutant. Generic parameters do not count: `Memo<K, V>::get` matches `Memo::get`, `Memo`, and `get`. A method of a trait impl is named by its type, so `fmt` of `impl Display for Slug<T>` is `Slug::fmt`. A short path matches wherever it appears: `#get` owns every function named `get` in the file.
 - A property that owns a function also owns the functions that the function reaches, in every file of the package. The check follows a reference that names its target by a path: `helper(..)`, `module::helper(..)`, `Self::helper(..)`, `self.helper(..)`, `Type::new(..)`, and a function passed by name. It follows the `use` items of the file.
 - A mutant with more than one owner runs once for each owner. A law verdict of any owner kills it.
 - A mutant in a selected file that no property owns is unowned. The check does not judge it. It prints a `note unowned` line and lists the mutant in the report.
@@ -183,6 +207,8 @@ A mutant has one class. An `excluded` entry is not a mutant, and its class is `e
 For a mutant that ran, the check tests for the classes in this order: a law verdict on a route that replays, a law verdict in the random campaign, a timeout, a crash, a framework failure, a changed trace, more work, and then `not-observed`. Coverage then makes a `not-observed` mutant `unreached` when no history reaches its line.
 
 A crash is a gap and not a kill. A panic says that production stopped. It does not say which promise the mutant broke, and a later change to the panic would go unseen.
+
+The counterexample of a `random-only-kill` is in the log of that mutant in the report directory: under `mutants/<n>/mutants.out/log/`, or under `authored/<id>/` for an authored mutant. It is the `history` field of the `orckales-evidence:` line of the `random seed` unit.
 
 ## The work bound
 
