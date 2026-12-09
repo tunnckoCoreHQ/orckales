@@ -292,7 +292,7 @@ jobs:
             gh release delete nightly --yes
           fi
           git tag --force nightly
-          git push --force origin nightly
+          git push --force origin refs/tags/nightly
           gh release create nightly --prerelease --verify-tag --title "Nightly" --notes-file "$notes" \
             "$RUNNER_TEMP"/assets/* \
             "target/package/orckales-core-$VERSION.crate" \
