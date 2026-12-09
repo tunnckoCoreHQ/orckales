@@ -114,6 +114,8 @@ The file [[.sampo/config.toml]] holds the setup. The demo is not published.
 
 The stable release and the prerelease "Nightly" have the same four assets: `cargo-orckales-x86_64-unknown-linux-gnu.tar.gz`, `cargo-orckales-aarch64-unknown-linux-gnu.tar.gz`, and the `.crate` file of each crate from `cargo package`. The job `binaries` builds each binary on a sandbox of its own architecture. The job `plan` lets it run only on a push that publishes: one that adds a changeset, or one that removes the last changesets.
 
+Each of the two releases also has the asset `badge.json`, with the version in the JSON format of badgen. The stable and nightly badges of the README read it through `badgen.net/https/`, from `releases/latest/download/badge.json` and `releases/download/nightly/badge.json`. Badgen has no badge for the newest prerelease of a crate, and its crates.io badge shows the highest version, nightly or stable.
+
 The command `cargo orckales lint` fetches the lints at the tag `v<version>` of its own version, so every published version has that tag.
 
 The crates.io token is the Depot CI secret `CARGO_REGISTRY_TOKEN`, for the branch `master` of this repository only.
