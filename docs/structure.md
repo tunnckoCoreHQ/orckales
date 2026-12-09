@@ -16,23 +16,32 @@ orckales/
 ├── rust-toolchain.toml             # The stable toolchain of the workspace
 ├── crates/
 │   ├── orckales-core/              # The library that oracle files are written with
-│   │   └── src/
-│   │       ├── lib.rs              # Public exports, features, `oracle_property!`
-│   │       ├── oracle.rs           # The `Oracle` trait: model, driver, check, reached
-│   │       ├── property.rs         # `Property`, `Law`, and the rules a property must meet
-│   │       ├── histories.rs        # `Histories`: generated and enumerated sources, states
-│   │       ├── calibration.rs      # `Calibrated`, `HistoryRef` and the history it selects, the calibrate methods
-│   │       ├── sequence.rs         # `Sequence` and `sequences`, on proptest-state-machine
-│   │       ├── trace.rs            # `Observer`, `Trace`, `Observation`, `float`, `caught`
-│   │       ├── verdict.rs          # `Verdict`, `Violation`, `differs`, `violation`
-│   │       ├── ambient.rs          # `work::tick`, `work::add`, `probe`, for production code
-│   │       ├── evidence.rs         # The evidence records and their line format
-│   │       ├── run/                # The runtime, one file for each of its three jobs
-│   │       │   ├── mod.rs          # `run`, `Site`, the settings of a run, the kinds of failure
-│   │       │   ├── judge.rs        # One history: the driver, the model, the check, and the failure that comes first
-│   │       │   ├── units.rs        # The units, their order, shrinking, calibration, determinism, the work bound
-│   │       │   └── report.rs       # The evidence records of a run and the failure report
-│   │       └── tests.rs            # The tests of the runtime
+│   │   ├── src/
+│   │   │   ├── lib.rs              # Public exports, features, `oracle_property!`
+│   │   │   ├── oracle.rs           # The `Oracle` trait: model, driver, check, reached
+│   │   │   ├── property.rs         # `Property`, `Law`, and the rules a property must meet
+│   │   │   ├── histories.rs        # `Histories`: generated and enumerated sources, states
+│   │   │   ├── calibration.rs      # `Calibrated`, `HistoryRef` and the history it selects, the calibrate methods
+│   │   │   ├── sequence.rs         # `Sequence` and `sequences`, on proptest-state-machine
+│   │   │   ├── trace.rs            # `Observer`, `Trace`, `Observation`, `float`, `caught`
+│   │   │   ├── verdict.rs          # `Verdict`, `Violation`, `differs`, `violation`
+│   │   │   ├── ambient.rs          # `work::tick`, `work::add`, `probe`, for production code
+│   │   │   ├── evidence.rs         # The evidence records and their line format
+│   │   │   └── run/                # The runtime, one file for each of its three jobs
+│   │   │       ├── mod.rs          # `run`, `Site`, the settings of a run, the kinds of failure
+│   │   │       ├── judge.rs        # One history: the driver, the model, the check, and the failure that comes first
+│   │   │       ├── units.rs        # The units, their order, shrinking, calibration, determinism, the work bound
+│   │   │       └── report.rs       # The evidence records of a run and the failure report
+│   │   └── tests/                  # The tests of the library, through its public API only
+│   │       ├── units.rs            # The units of a run, their order, and what refuses or fails one
+│   │       ├── failures.rs         # What a failing unit tells: the law, the counterexample, the replay, the report
+│   │       ├── failure_order.rs    # Which failure a history gets when more than one applies
+│   │       ├── calibration.rs      # When a calibration passes and when it fails
+│   │       ├── sequences.rs        # Call sequences as histories
+│   │       ├── work_bound.rs       # The work bound of a mutant run and its baseline file
+│   │       ├── evidence.rs         # The records of a run, the baseline file, the rules of a route, the hash
+│   │       ├── comparison.rs       # How `differs` and a trace compare values
+│   │       └── support/mod.rs      # The properties that the files share, and `hosted!` with the child process that runs a property
 │   ├── orckales-cli/               # The binary `cargo-orckales`
 │   │   ├── src/
 │   │   │   ├── main.rs             # The commands
@@ -113,6 +122,7 @@ orckales/
 - `examples/demo` and the fixtures under `crates/orckales-cli/tests/fixtures` depend on `orckales-core` by path. The production code of the demo uses it with `default-features = false`.
 - Only `HistoryRef::select` in `calibration.rs` finds the history that a `HistoryRef` names. `property.rs` asks it whether a calibration selects a history, and `run/units.rs` asks it for the history to corrupt.
 - In `orckales-core/src/run`, only `judge.rs` calls the model, the driver, and the check of an oracle. `units.rs` runs the units and writes no record. `report.rs` turns a finished unit into its record and into the failure report. `mod.rs` joins the three behind `run`.
+- The tests of `orckales-core` are in `crates/orckales-core/tests` only, and they use its public API only. `src` holds no test, and no item is public for a test. A test that needs the records or a setting of a run gets them as the gap check does: from the evidence lines and the environment variables of a process that runs the property.
 - In `orckales-cli/src/gaps`, only `protocol.rs` gives an output line its kind and its form. A step makes a `Line` or an `Under` from the facts of the line, and gives it to the `Output` of the run. `StandardOutput` prints the line in the binary, and `Collector` keeps it in a unit test. The step that refuses or fails writes the cause, the correction, or the message as a sentence in a `Stop`, and `protocol.rs` prints that sentence after the kind `refused`, `fix`, or `error`.
 - Only `gaps/out.rs` prepares the report directory and takes its lock. It names the files of the baseline, of the copy check, of the runs of cargo-mutants, and of the report, and the other modules ask `OutDirectory` for each of those paths. `authored.rs`, `journal.rs`, and `coverage.rs` name their own files under `OutDirectory::path`, and `OutDirectory::prepare` names what a new run removes. The files that cargo-mutants writes under `mutants/<n>/` keep their names in `cargo_mutants.rs`.
 - Only `gaps/process.rs` starts the child processes that run long: the runs of cargo-mutants, the build and the tests of an authored mutant, and the coverage runs. A child that ends at once goes through `process::output`, so an interrupt is the reason a run stops, and never the failure of the child that the interrupt ended. `coverage.rs` asks for the version of cargo-llvm-cov itself, and checks the signals after that command. `Running::wait_within` ends a child and its process group at a time limit.
@@ -133,3 +143,4 @@ orckales/
 - 2026-12-09: What `out.rs`, `process.rs`, `journal.rs`, and `coverage.rs` own for the authored mutants and for coverage
 - 2026-12-09: `.depot/` replaces `.circleci/`
 - 2026-12-09: `.sampo/` for releases
+- 2026-12-09: The tests of `orckales-core` are in `crates/orckales-core/tests`, and `src/tests.rs` is gone
