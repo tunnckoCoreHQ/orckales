@@ -1,0 +1,488 @@
+---
+import PageLayout from "blume/components/layout/PageLayout.astro";
+import data from "blume:data";
+
+const { config } = data;
+
+const repository = "https://github.com/tunnckoCoreHQ/orckales";
+
+const parts = [
+  { name: "Model", text: "Predicts the result without production." },
+  { name: "Driver", text: "Runs real production and records what a caller can see." },
+  { name: "Check", text: "Compares the two. Only the check can fail a law." },
+  { name: "Calibration", text: "Plants a wrong answer that the check must reject." },
+];
+
+const additions = [
+  {
+    name: "A law record on every property",
+    text: "The statement, its authority, its limits, and the production code the property owns. A property without one does not run.",
+  },
+  {
+    name: "Calibration",
+    text: "A planted wrong answer that the check must reject under the named law. A property without a calibration does not compile.",
+  },
+  {
+    name: "Reach",
+    text: "Declared states that constructed histories must enter, so a law is tested where it matters.",
+  },
+  {
+    name: "Ownership",
+    text: "The gap check judges a mutant only with the properties that own its code.",
+  },
+  {
+    name: "The law that rejected each mutant",
+    text: "A panic, a timeout, and a random hit are gaps, not kills.",
+  },
+  {
+    name: "A work bound",
+    text: "A mutant that only removes a fast path gives the same answers. It still fails, under the law of the work bound.",
+  },
+];
+
+const gaps = [
+  { kind: "function", text: "src/parcel.rs#fee" },
+  { kind: "gap", class: "not-observed", text: "L9 ma6b9fea3 replace > with >= in fee" },
+  { kind: "gap", class: "unreached", text: "L10 m18e960e2 replace + with * in fee" },
+  { kind: "function", text: "src/parcel.rs#signature" },
+  { kind: "gap", class: "not-judged", text: "L18 m928f6cab replace signature -> bool with true" },
+  { kind: "function", text: "src/prices.rs#in_order" },
+  { kind: "gap", class: "extra-work", text: "L17 m627fdb14 replace in_order -> bool with false" },
+];
+---
+
+<PageLayout
+  site={{ title: config.title, description: config.description }}
+  logo={config.logo}
+  banner={config.banner}
+  analytics={config.analytics}
+  navigation={data.navigation}
+  favicon={config.favicon}
+  fontCssVars={data.fontCssVars}
+  themeMode={config.theme.mode}
+  searchEnabled={config.search.enabled}
+  siteUrl={config.site}
+  ogEnabled={config.og.enabled}
+  transparentHeader
+  page={{ title: "Orckales: oracle testing for Rust", description: config.description }}
+>
+  <div class="home">
+    <section class="hero">
+      <div class="emblem">
+        <div class="sonar" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+        <img class="mark" src="/icon.svg" alt="The Orckales logo" width="347" height="284" />
+      </div>
+      <p class="eyebrow">Oracle testing for Rust</p>
+      <h1>State a law. Prove that your tests enforce it.</h1>
+      <p class="lead">
+        Orckales tests Rust code against the promises it makes. Then it changes your production code, one mutant at a
+        time, and reports each change that no law rejects.
+      </p>
+      <div class="actions">
+        <a class="button primary" href="/docs">Read the docs</a>
+        <a class="button" href={repository}>GitHub</a>
+      </div>
+      <pre class="install"><code><span class="prompt">$</span> cargo install --locked orckales-cli</code></pre>
+    </section>
+
+    <section class="band">
+      <h2>Four parts that keep their jobs apart</h2>
+      <p class="intro">An oracle enforces a law with a model, a driver, a check, and a calibration.</p>
+      <ol class="parts">
+        {
+          parts.map((part, index) => (
+            <li>
+              <span class="number">{index + 1}</span>
+              <h3>{part.name}</h3>
+              <p>{part.text}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </section>
+
+    <section class="band split">
+      <div>
+        <h2>The gap check finds the code that no law judges</h2>
+        <p class="intro">
+          The command <code>cargo orckales gaps</code> runs each mutant against the properties that own its code. A
+          mutant counts as killed only when a law rejects it in a unit that replays.
+        </p>
+        <p class="intro">Each gap has a class, and each class has one instruction.</p>
+        <a class="more" href="/docs/guide/gap-check">Run the gap check</a>
+      </div>
+      <pre class="terminal"><code>{
+        gaps.map((line) =>
+          line.kind === "function" ? (
+            <span class="line"><span class="dim">orckales: function</span> {line.text}{"\n"}</span>
+          ) : (
+            <span class="line"><span class="dim">orckales:</span> <span class="gap">gap</span> <span class="class">{line.class}</span> {line.text}{"\n"}</span>
+          ),
+        )
+      }<span class="line"><span class="dim">orckales: done completed,</span> <span class="gap">18 gaps</span><span class="dim">, report target/orckales/orckales-weak/summary.md</span></span></code></pre>
+    </section>
+
+    <section class="band">
+      <h2>What Orckales adds</h2>
+      <p class="intro">
+        Orckales builds on proptest, proptest-state-machine, cargo-mutants, and dylint. It adds what those tools lack.
+      </p>
+      <ul class="additions">
+        {
+          additions.map((addition) => (
+            <li>
+              <h3>{addition.name}</h3>
+              <p>{addition.text}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section class="band split">
+      <div>
+        <h2>Made for a coding agent to drive</h2>
+        <p class="intro">
+          The binary holds the skills and the reference documents, so an agent reads the text of the release that it
+          runs. The output lines and the exit codes are fixed.
+        </p>
+        <a class="more" href="/docs/guide/agents">Coding agents</a>
+      </div>
+      <pre class="terminal"><code><span class="line"><span class="prompt">$</span> cargo orckales skill{"\n"}</span><span class="line"><span class="dim"># the entry skill, which names every other skill</span>{"\n"}</span><span class="line"><span class="prompt">$</span> cargo orckales docs gaps{"\n"}</span><span class="line"><span class="dim"># every flag, output line, class, and exit code</span>{"\n"}</span><span class="line"><span class="prompt">$</span> curl -H "Accept: text/markdown" {config.site}/docs{"\n"}</span><span class="line"><span class="dim"># each page of this site as Markdown</span></span></code></pre>
+    </section>
+  </div>
+</PageLayout>
+
+<style>
+  .home {
+    --cyan: #22d3ee;
+    --blue: #3b82f6;
+    --indigo: #6366f1;
+    --ink: #e6f6ff;
+    --muted: #8ea6c4;
+    --line: rgb(56 189 248 / 0.18);
+    --panel: rgb(8 20 44 / 0.72);
+    color: var(--ink);
+    overflow: hidden;
+  }
+
+  .hero {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: -4rem;
+    padding: 9rem 1.5rem 5rem;
+    text-align: center;
+    background:
+      radial-gradient(60rem 32rem at 50% 12rem, rgb(34 211 238 / 0.16), transparent 70%),
+      radial-gradient(40rem 26rem at 50% 14rem, rgb(99 102 241 / 0.22), transparent 70%);
+  }
+
+  .emblem {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .sonar {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  .sonar span {
+    position: absolute;
+    width: 100%;
+    aspect-ratio: 1;
+    border: 1px solid rgb(34 211 238 / 0.55);
+    border-radius: 50%;
+    box-shadow: 0 0 2.5rem rgb(34 211 238 / 0.2), inset 0 0 2.5rem rgb(59 130 246 / 0.15);
+    opacity: 0;
+    animation: sonar 6s linear infinite;
+  }
+
+  .sonar span:nth-child(2) {
+    animation-delay: 2s;
+  }
+
+  .sonar span:nth-child(3) {
+    animation-delay: 4s;
+  }
+
+  @keyframes sonar {
+    0% {
+      transform: scale(0.45);
+      opacity: 0;
+    }
+    15% {
+      opacity: 0.9;
+    }
+    100% {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sonar span {
+      animation: none;
+      opacity: 0.35;
+    }
+
+    .sonar span:nth-child(2) {
+      transform: scale(1.6);
+      opacity: 0.2;
+    }
+
+    .sonar span:nth-child(3) {
+      transform: scale(2.2);
+      opacity: 0.1;
+    }
+  }
+
+  .mark {
+    position: relative;
+    width: min(21rem, 70vw);
+    height: auto;
+    filter: drop-shadow(0 0 1.75rem rgb(34 211 238 / 0.55)) drop-shadow(0 0 4.5rem rgb(59 130 246 / 0.5));
+  }
+
+  .eyebrow {
+    position: relative;
+    margin: 2.25rem 0 0;
+    font-family: var(--blume-font-mono, monospace);
+    font-size: 0.8rem;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    text-shadow: 0 0 1rem rgb(34 211 238 / 0.7);
+  }
+
+  h1 {
+    position: relative;
+    max-width: 18ch;
+    margin: 1rem 0 0;
+    font-size: clamp(2.4rem, 6vw, 4.25rem);
+    font-weight: 700;
+    line-height: 1.05;
+    background: linear-gradient(100deg, #ffffff 10%, var(--cyan) 55%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .lead {
+    position: relative;
+    max-width: 40rem;
+    margin: 1.5rem 0 0;
+    font-size: 1.15rem;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  .actions {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 2rem;
+  }
+
+  .button {
+    padding: 0.7rem 1.4rem;
+    border: 1px solid var(--line);
+    border-radius: 0.6rem;
+    font-weight: 600;
+    color: var(--ink);
+    background: rgb(8 20 44 / 0.6);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+
+  .button:hover {
+    border-color: var(--cyan);
+    box-shadow: 0 0 1.5rem rgb(34 211 238 / 0.35);
+  }
+
+  .button.primary {
+    border-color: var(--cyan);
+    color: #031022;
+    background: linear-gradient(100deg, var(--cyan), #60a5fa);
+    box-shadow: 0 0 1.75rem rgb(34 211 238 / 0.45);
+  }
+
+  .button.primary:hover {
+    box-shadow: 0 0 2.5rem rgb(34 211 238 / 0.7);
+  }
+
+  pre {
+    margin: 0;
+    font-family: var(--blume-font-mono, monospace);
+    font-size: 0.85rem;
+    line-height: 1.7;
+    text-align: left;
+    white-space: pre;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--panel);
+    box-shadow: 0 0 3rem rgb(59 130 246 / 0.12);
+  }
+
+  .install {
+    position: relative;
+    max-width: 100%;
+    margin-top: 2rem;
+    padding: 0.8rem 1.25rem;
+  }
+
+  .terminal {
+    padding: 1.25rem 1.5rem;
+  }
+
+  .prompt {
+    color: var(--cyan);
+    user-select: none;
+  }
+
+  .dim {
+    color: var(--muted);
+  }
+
+  .gap {
+    color: #f0abfc;
+  }
+
+  .class {
+    color: var(--cyan);
+    text-shadow: 0 0 0.75rem rgb(34 211 238 / 0.6);
+  }
+
+  .band {
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 4.5rem 1.5rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+    align-items: center;
+  }
+
+  @media (min-width: 60rem) {
+    .split {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+  }
+
+  h2 {
+    max-width: 24ch;
+    margin: 0;
+    font-size: clamp(1.6rem, 3.5vw, 2.25rem);
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  .intro {
+    max-width: 44rem;
+    margin: 1rem 0 0;
+    line-height: 1.65;
+    color: var(--muted);
+  }
+
+  .intro code {
+    padding: 0.1rem 0.35rem;
+    border-radius: 0.3rem;
+    font-family: var(--blume-font-mono, monospace);
+    font-size: 0.9em;
+    color: var(--cyan);
+    background: rgb(34 211 238 / 0.1);
+  }
+
+  .more {
+    display: inline-block;
+    margin-top: 1.5rem;
+    font-weight: 600;
+    color: var(--cyan);
+    border-bottom: 1px solid rgb(34 211 238 / 0.4);
+  }
+
+  .more:hover {
+    text-shadow: 0 0 1rem rgb(34 211 238 / 0.8);
+  }
+
+  .parts,
+  .additions {
+    display: grid;
+    gap: 1rem;
+    margin: 2.5rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .parts {
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  }
+
+  .additions {
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  }
+
+  .parts li,
+  .additions li {
+    padding: 1.5rem;
+    border: 1px solid var(--line);
+    border-radius: 0.9rem;
+    background: var(--panel);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+
+  .parts li:hover,
+  .additions li:hover {
+    border-color: rgb(34 211 238 / 0.6);
+    box-shadow: 0 0 2rem rgb(34 211 238 / 0.18);
+  }
+
+  .number {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid var(--cyan);
+    border-radius: 50%;
+    font-family: var(--blume-font-mono, monospace);
+    font-size: 0.85rem;
+    color: var(--cyan);
+    box-shadow: 0 0 1rem rgb(34 211 238 / 0.45);
+  }
+
+  h3 {
+    margin: 1rem 0 0;
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+
+  .additions h3 {
+    margin-top: 0;
+  }
+
+  li p {
+    margin: 0.5rem 0 0;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+</style>

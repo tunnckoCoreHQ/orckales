@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use crate::document::{Document, print, print_json};
+use crate::document::{Document, body, description, print, print_json};
 use crate::gaps::protocol::{EXIT_ERROR, EXIT_REFUSED, exit};
 
 const ROUTER: &str = "orckales";
@@ -12,26 +12,26 @@ const INSTALL: &str = concat!(
 );
 
 const SKILLS: [(&str, &str); 6] = [
-    ("orckales", include_str!("../skills/orckales.md")),
+    ("orckales", include_str!("../docs/skills/orckales/SKILL.md")),
     (
         "orckales-explore",
-        include_str!("../skills/orckales-explore.md"),
+        include_str!("../docs/skills/orckales-explore/SKILL.md"),
     ),
     (
         "orckales-design",
-        include_str!("../skills/orckales-design.md"),
+        include_str!("../docs/skills/orckales-design/SKILL.md"),
     ),
     (
         "orckales-setup",
-        include_str!("../skills/orckales-setup.md"),
+        include_str!("../docs/skills/orckales-setup/SKILL.md"),
     ),
     (
         "orckales-review",
-        include_str!("../skills/orckales-review.md"),
+        include_str!("../docs/skills/orckales-review/SKILL.md"),
     ),
     (
         "orckales-evaluate-review",
-        include_str!("../skills/orckales-evaluate-review.md"),
+        include_str!("../docs/skills/orckales-evaluate-review/SKILL.md"),
     ),
 ];
 
@@ -111,33 +111,6 @@ pub fn find(name: &str) -> Option<Document> {
         .find(|skill| skill.name == name || short_name(skill) == name)
 }
 
-fn frontmatter(content: &str) -> Option<&str> {
-    let rest = content.strip_prefix("---\n")?;
-    let end = rest.find("\n---\n")?;
-
-    Some(&rest[..end])
-}
-
-fn body(content: &str) -> &str {
-    match frontmatter(content) {
-        Some(frontmatter) => {
-            content["---\n".len() + frontmatter.len() + "\n---\n".len()..].trim_start()
-        }
-        None => content,
-    }
-}
-
-fn description(content: &str) -> String {
-    frontmatter(content)
-        .and_then(|frontmatter| {
-            frontmatter
-                .lines()
-                .find_map(|line| line.strip_prefix("description:"))
-        })
-        .map(|description| description.trim().trim_matches('"').to_string())
-        .unwrap_or_default()
-}
-
 fn pointer(document: &Document) -> String {
     format!(
         "---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n\nRun `{command}` and follow what it prints. The text comes from the installed `cargo-orckales`, so it matches the release in use.\n\nIf the command is missing, install it: `{INSTALL}`.\n",
@@ -180,6 +153,7 @@ fn write(root: &Path, claude: bool) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::frontmatter;
 
     #[test]
     fn every_skill_has_its_name_and_a_one_line_description() {

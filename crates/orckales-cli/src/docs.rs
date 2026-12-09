@@ -1,83 +1,47 @@
 use std::process::ExitCode;
 
-use crate::document::{Document, print, print_json};
+use crate::document::{Document, body, description, print, print_json};
 use crate::gaps::protocol::{EXIT_REFUSED, exit};
 
-const REFERENCES: [(&str, &str, &str); 15] = [
-    (
-        "glossary",
-        "The terms of oracle testing, one meaning each",
-        include_str!("../references/glossary.md"),
-    ),
-    (
-        "checklist",
-        "The complete list of requirements for an oracle, by id",
-        include_str!("../references/checklist.md"),
-    ),
-    (
-        "guide",
-        "What an oracle is, how to start, and the techniques that make one strong",
-        include_str!("../references/guide.md"),
-    ),
-    (
-        "api",
-        "The library: every type, method, and macro",
-        include_str!("../references/api.md"),
-    ),
-    (
-        "gaps",
-        "The gap check: its flags, output lines, classes, files, and exit codes",
-        include_str!("../references/gaps.md"),
-    ),
-    (
-        "law-block",
-        "How to write the law block that opens an oracle file",
-        include_str!("../references/law-block.md"),
-    ),
+const REFERENCES: [(&str, &str); 15] = [
+    ("glossary", include_str!("../docs/reference/glossary.md")),
+    ("checklist", include_str!("../docs/reference/checklist.md")),
+    ("guide", include_str!("../docs/reference/guide.md")),
+    ("api", include_str!("../docs/reference/api.md")),
+    ("gaps", include_str!("../docs/reference/gaps.md")),
+    ("law-block", include_str!("../docs/reference/law-block.md")),
     (
         "law-worksheet",
-        "The worksheet that takes a few examples to one potential law",
-        include_str!("../references/law-worksheet.md"),
+        include_str!("../docs/reference/law-worksheet.md"),
     ),
     (
         "model-styles",
-        "The six styles of model, each with an example",
-        include_str!("../references/model-styles.md"),
+        include_str!("../docs/reference/model-styles.md"),
     ),
-    (
-        "problems",
-        "Problems you may hit, and what to do about each",
-        include_str!("../references/problems.md"),
-    ),
+    ("problems", include_str!("../docs/reference/problems.md")),
     (
         "law-discovery",
-        "Card: what behavior should this code promise",
-        include_str!("../references/law-discovery.md"),
+        include_str!("../docs/reference/law-discovery.md"),
     ),
     (
         "challenge-review",
-        "Card: could the implementation, the model, or the law be wrong",
-        include_str!("../references/challenge-review.md"),
+        include_str!("../docs/reference/challenge-review.md"),
     ),
     (
         "tension-scan",
-        "Card: do sound obligations conflict under the same conditions",
-        include_str!("../references/tension-scan.md"),
+        include_str!("../docs/reference/tension-scan.md"),
     ),
     (
         "law-restructuring",
-        "Card: should these laws be merged, split, replaced, or removed",
-        include_str!("../references/law-restructuring.md"),
+        include_str!("../docs/reference/law-restructuring.md"),
     ),
     (
         "design-grammar",
-        "Card: is this model the smallest one that keeps the law",
-        include_str!("../references/design-grammar.md"),
+        include_str!("../docs/reference/design-grammar.md"),
     ),
     (
         "mutant-gap-search",
-        "Card: would a plausible wrong implementation still pass the oracle",
-        include_str!("../references/mutant-gap-search.md"),
+        include_str!("../docs/reference/mutant-gap-search.md"),
     ),
 ];
 
@@ -123,12 +87,12 @@ pub fn run(args: Args) -> ExitCode {
 pub fn references() -> Vec<Document> {
     REFERENCES
         .iter()
-        .map(|(name, description, content)| Document {
+        .map(|(name, content)| Document {
             name,
             kind: "reference",
-            description: description.to_string(),
+            description: description(content),
             command: format!("cargo orckales docs {name}"),
-            content,
+            content: body(content),
         })
         .collect()
 }
@@ -160,9 +124,9 @@ mod tests {
 
     #[test]
     fn every_reference_starts_with_its_heading() {
-        for (name, description, content) in REFERENCES {
-            assert!(content.starts_with("# "), "{name}");
-            assert!(!description.is_empty(), "{name}");
+        for reference in references() {
+            assert!(reference.content.starts_with("# "), "{}", reference.name);
+            assert!(!reference.description.is_empty(), "{}", reference.name);
         }
     }
 

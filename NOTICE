@@ -3,8 +3,8 @@ Copyright 2026 The Orckales authors
 
 This product is licensed under the Apache License, Version 2.0. See LICENSE.
 
-The agent skills in crates/orckales-cli/skills and the reference documents in
-crates/orckales-cli/references are adapted from TanStack Oracles
+The agent skills in docs/skills and the reference documents in docs/reference
+are adapted from TanStack Oracles
 (https://github.com/TanStack/oracles), which is under the MIT License:
 
     MIT License
