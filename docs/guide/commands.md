@@ -24,7 +24,7 @@ Orckales has one cargo subcommand, `cargo orckales`, and the properties run unde
 
 ## The lints
 
-The command `cargo orckales lint` runs the oracle lints through `cargo dylint`. It needs `cargo-dylint` and `dylint-link`. The first run fetches the lints from the Orckales repository and builds them with a pinned nightly toolchain.
+The command `cargo orckales lint` runs the oracle lints through `cargo dylint`, on every package of the workspace or on the one that `-p <package>` names. It needs `cargo-dylint` and `dylint-link`. The first run fetches the lints from the Orckales repository and builds them with a pinned nightly toolchain.
 
 The lints act inside oracle files only. A Rust file is an oracle file when it calls the macro `oracle_property!`. The lints report four things in such a file:
 

@@ -30,7 +30,7 @@ CI runs each of these commands. Run the ones that cover your change before you r
 | `cargo run -p orckales-cli -- orckales gaps -p orckales-demo --deny-gaps` | The demo has no gap |
 | `cargo publish --workspace --dry-run` | The two published crates package and build |
 | `cd crates/orckales-lints && cargo test` | The UI tests of the lints, on their nightly toolchain |
-| `cargo test -p orckales-cli --test lint -- --ignored` | `cargo orckales lint` rejects the weak fixture and accepts the workspace |
+| `cargo test -p orckales-cli --test lint -- --ignored` | `cargo orckales lint` rejects the weak fixture and a member behind a root package, and accepts the workspace |
 | `cd site && pnpm lat` | Every link and every section of this vault, with `lat-core check` |
 | `cd site && pnpm build` | The site builds from the product documents |
 

@@ -14,7 +14,7 @@ use crate::calibration::{Calibrated, Calibration, HistoryRef, Selected, Wrong};
 use crate::evidence::{self, Fnv1a, Record, Route, WORK_BOUND};
 use crate::histories::{Constructed, Fixed, Generated, Source};
 use crate::oracle::Oracle;
-use crate::trace::panic_text;
+use crate::trace::{caught, panic_text};
 
 use super::judge::{Judge, Judgment};
 use super::{Failure, Kind, RUNS_MULTIPLIER_ENV, Settings, Site};
@@ -265,7 +265,7 @@ impl<O: Oracle> Runner<'_, O> {
         // minimal one, so the failure kept last is the one to report.
         let stats = RefCell::new(Stats::new());
         let kept: RefCell<Option<Failure>> = RefCell::new(None);
-        let result = TestRunner::new(config).run(&generated.strategy, |history| {
+        let test = |history: O::History| {
             let mutant_run_needs_no_shrinking = self.mutant && kept.borrow().is_some();
             if mutant_run_needs_no_shrinking {
                 return Ok(());
@@ -288,15 +288,22 @@ impl<O: Oracle> Runner<'_, O> {
             *kept = Some(failure.on(&history));
 
             Err(TestCaseError::fail(reason))
-        });
+        };
+        let result = caught(|| TestRunner::new(config).run(&generated.strategy, test));
 
         let failure = match result {
-            Ok(()) => None,
-            Err(TestError::Fail(..)) => kept.into_inner(),
-            Err(TestError::Abort(reason)) => Some(Failure::new(
+            Ok(Ok(())) => None,
+            Ok(Err(TestError::Fail(..))) => kept.into_inner(),
+            Ok(Err(TestError::Abort(reason))) => Some(Failure::new(
                 Kind::Framework,
                 format!("the campaign stopped: {reason}"),
             )),
+            // The judge catches the panics of the oracle, so this one is the
+            // strategy's. A failure that came before it, on a history that the
+            // strategy did build, is still the failure.
+            Err(panic) => kept
+                .into_inner()
+                .or_else(|| Some(no_history(seed, &strategy_panicked(panic)))),
         };
 
         Unit {
@@ -567,12 +574,18 @@ impl<O: Oracle> Runner<'_, O> {
 fn sample<H: Debug>(generated: &Generated<H>, index: u64) -> Result<H, Failure> {
     let seed = generated.fixed_seeds[0].wrapping_add(index);
 
-    value_at(&generated.strategy, seed).map_err(|reason| {
-        Failure::new(
-            Kind::Framework,
-            format!("the grammar gave no history at seed {seed}: {reason}"),
-        )
-    })
+    value_at(&generated.strategy, seed).map_err(|reason| no_history(seed, &reason))
+}
+
+fn no_history(seed: u64, reason: &str) -> Failure {
+    Failure::new(
+        Kind::Framework,
+        format!("the grammar gave no history at seed {seed}: {reason}"),
+    )
+}
+
+fn strategy_panicked(panic: String) -> String {
+    format!("the strategy panicked: {panic}")
 }
 
 fn value_at<H: Debug>(strategy: &BoxedStrategy<H>, seed: u64) -> Result<H, String> {
@@ -582,10 +595,13 @@ fn value_at<H: Debug>(strategy: &BoxedStrategy<H>, seed: u64) -> Result<H, Strin
         ..Config::default()
     };
 
-    strategy
-        .new_tree(&mut TestRunner::new(config))
-        .map(|tree| tree.current())
-        .map_err(|reason| reason.to_string())
+    caught(|| {
+        strategy
+            .new_tree(&mut TestRunner::new(config))
+            .map(|tree| tree.current())
+    })
+    .map_err(strategy_panicked)?
+    .map_err(|reason| reason.to_string())
 }
 
 fn random_seed() -> u64 {
