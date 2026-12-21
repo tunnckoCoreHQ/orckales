@@ -39,7 +39,7 @@ oracle_property!(
             authority: "the doc comment of `total` in src/cart.rs",
             limits: "at most 5 prices that are multiples of 10 below 1000",
         },
-        owns: &["src/cart.rs#total"],
+        owns: &["src/cart.rs#total", "src/money.rs#cents"],
         oracle: Total,
         histories: Histories::generated(prop::collection::vec(
             (0u64..100).prop_map(|n| n * 10),

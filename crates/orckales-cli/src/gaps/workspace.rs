@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fmt::Display;
 use std::path::{Component, Path, PathBuf};
@@ -63,6 +64,38 @@ impl Workspace {
         command.current_dir(&self.root);
 
         command
+    }
+
+    /// The features that cargo enables for the package with `flags`, the
+    /// feature flags of the run.
+    pub fn features(&self, flags: &[String], signals: &Signals) -> Result<BTreeSet<String>, Stop> {
+        let mut command = self.cargo();
+        command
+            .args(["tree", "-p", &self.package, "--depth", "0"])
+            .args(["--prefix", "none", "--format", "{f}"])
+            .args(flags);
+
+        let output = process::output(command, signals)?
+            .map_err(|error| Stop::failed("cannot run cargo tree", error.to_string()))?;
+        if !output.status.success() {
+            return Err(Stop::failed(
+                format!(
+                    "cargo tree cannot list the features of package {}",
+                    self.package
+                ),
+                String::from_utf8_lossy(&output.stderr),
+            ));
+        }
+        let listed = String::from_utf8_lossy(&output.stdout);
+
+        Ok(listed
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .split(',')
+            .filter(|feature| !feature.is_empty())
+            .map(str::to_string)
+            .collect())
     }
 
     pub fn package_root(&self) -> PathBuf {

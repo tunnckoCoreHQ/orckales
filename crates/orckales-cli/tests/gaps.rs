@@ -585,6 +585,7 @@ fn ownership_follows_calls_and_hidden_or_probe_only_code_is_named() {
         &[
             "orckales: note unowned src/money.rs#double L",
             "orckales: note 2 mutants of probe-only code are left out",
+            "orckales: note 4 mutants of code that the features of this run do not build are left out",
             "orckales: excluded src/cart.rs#tax L16 ",
             "orckales: legend excluded: ",
             "orckales: gap excluded L16 ",
@@ -598,9 +599,47 @@ fn ownership_follows_calls_and_hidden_or_probe_only_code_is_named() {
             .all(|mutant| mutant["change"] != "replace + with - in total"),
         "a mutant of a work count was judged"
     );
+    assert!(
+        results["mutants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|mutant| mutant["function"] != "cents"),
+        "a mutant of code that the features do not build was judged"
+    );
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains("owns src/money.rs#cents")),
+        "{}",
+        lines.join("\n")
+    );
 
     assert_eq!(results["counts"]["gaps"], 1);
     assert_eq!(output.status.code(), Some(1), "{}", lines.join("\n"));
+}
+
+#[test]
+fn a_mutant_in_code_that_the_features_of_the_run_build_is_judged() {
+    let out = tempfile::tempdir().unwrap();
+
+    let output = gaps_of(
+        "calls",
+        &["--features", "cents", "--source", "src/money.rs"],
+        out.path(),
+    );
+    let lines = lines(&output);
+    let results = results(out.path());
+
+    assert_eq!(output.status.code(), Some(0), "{}", lines.join("\n"));
+    assert!(
+        !has(&lines, "orckales: note 4 mutants of code that the features"),
+        "{}",
+        lines.join("\n")
+    );
+    let built = mutant(&results, "replace cents -> u64 with 0");
+    assert_eq!(built["owners"], serde_json::json!(["cart-total"]));
+    assert_eq!(built["class"], "unreached");
 }
 
 #[test]

@@ -63,6 +63,8 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 
 **A failure says that a sequence written by hand breaks a precondition.** A `Sequence::new(..)` of a constructed or a fixed history holds a call that the `preconditions` of its `ReferenceStateMachine` forbid in that state. The `difference:` line names the transition and the state. Correct the sequence, or correct `preconditions` when the contract permits the call. This is setup, not a finding.
 
+**A calibration fails with `the history fails before the wrong answer is planted`.** The history that the calibration is bound to fails under the law that the message names, before any wrong answer. On unchanged production during RED, the defect causes it: each calibration bound to a history that the defect breaks fails with it, and it passes after the fix. Check that the message names the adopted law of the defect. If it names another law, the history or the model is wrong, and that is setup.
+
 **A failure says that `work` is declared, but no history counted any work.** Call `orckales_core::work::tick()` where production does the work that the bound limits. Work counts only on the thread that runs the driver, and the same holds for a state probe.
 
 **A passing test prints no `orckales:` lines.** The test runner hides the output of a passing test. Run `cargo test -p <package> -- --nocapture`.
@@ -77,7 +79,10 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 
 **The summary says `provisional`, or mutants are `blocked`.** An oracle file fails with no mutant active. The `baseline` lines at the start show each failing unit with its counterexample and its `replay:` line. A blocked mutant waits until one of its owners passes. During a defect fix, this failure is the expected RED.
 
-**A mutant is `timeout`.** The tests of its owners did not end within the limit, which is 5 times the time of the baseline and at least 20 seconds. If production does not end under the mutant, make the driver bound its run and record that the run did not end, so that a law rejects it. If the tests are only slow, give a longer limit with `--timeout <seconds>`.
+**A mutant is `timeout`.** The tests of its owners did not end within the limit, which is 5 times the time of the baseline and at least 20 seconds. If the tests are only slow, give a longer limit with `--timeout <seconds>`. If production does not end under the mutant, make the driver bound its run and record that the run did not end, so that a law rejects it. The driver bounds a run by a count, never by the clock:
+
+- When each repetition of the loop calls something that the driver gives production, such as a storage, a clock, or an event source, let the fake count the calls. Past a bound that no legal history reaches, it refuses the call with an error, and the driver records the refusal. For example, a fake storage that refuses the 17th listing of a folder ends each mutant of `while write_files_again(..) > 0 {}` that lists the folder on each pass, and the law on the result of the call rejects the refusal.
+- When the loop calls nothing that the driver controls, the driver cannot end it. An example is `while pending() > 0 {}` under the mutant `replace pending -> usize with 1`. A thread with a deadline reads the clock and leaks the thread, and the driver may do neither. Propose to the developer an adjacent form of the code in which each repetition calls a dependency that the driver controls, for example with the loop inside the function that lists the folder. That is a production change, and the developer decides it.
 
 **A mutant is `does-not-apply`.** The check did not run an authored mutant. Its `find` text does not occur exactly once in its `source`, its `source` is no file of the package, or the package does not build with its `replace` text. The message of the gap says which, and a build error is in `authored/<id>/build.log` in the report directory. Correct the file of the mutant, and run it again with `--only authored:<id>`.
 
@@ -86,6 +91,8 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 **The run takes too long.** Each mutant runs the tests of its owners once. Run named mutants again with `--only <id>`, check one production file with `--source <file>`, check with one property with `--property <id>`, or run more mutants at a time with `--jobs <n>`. A run with `--only`, `--source`, or `--property` is partial, and its output says so. Finish with a run without them. Keep every history and every state. Lower `runs` before you remove a dimension of the grammar, and give the reason, because a lower budget is a weakening.
 
 **A `note` line says `unowned`.** A file that the run checked has code that no property owns, so nothing judged its mutants. Add that code to the `owns` list of the property whose law covers it, or report it as outside the oracle.
+
+**A `note` line says that mutants of code that the features do not build are left out.** A `cfg` attribute takes that code out of the build with the features of this run, so no mutant there can change what runs. To judge that code, run the check with the features that build it, such as `--features passkey` or `--all-features`. A package with code under `feature = "x"` and under `not(feature = "x")` needs a run with each.
 
 **A `note` line says that no mutant is in a function of an `owns` path.** The path after `#` matches no function of that file. Check its spelling against the function, the type, or the module in the source.
 
