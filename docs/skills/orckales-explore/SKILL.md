@@ -96,12 +96,12 @@ In a later session, say in one line which area you will explore, and start.
 
 After their reply, do two things before you look around:
 
-1. **Install what is missing, and nothing more.** Add `orckales-core` to the package as a dev-dependency, and install `cargo-mutants` when `cargo mutants --version` fails. The lines are under "Install the release" in `cargo orckales skill setup`. The lint tools and any config wait until the setup is finished. If an install fails, the repository pins a toolchain older than Rust 1.85, or the package does not build with the new dependency, run `cargo orckales docs problems`.
+1. **Install what is missing, and nothing more.** Add `orckales-core` to the package as a dev-dependency, and install `cargo-mutants` when `cargo mutants --version` fails. In a workspace with more than one package, no package is chosen yet: add the dependency to the package of the spot, when step 2 chooses it. The lines are under "Install the release" in `cargo orckales skill setup`. The lint tools and any config wait until the setup is finished. If an install fails, the repository pins a toolchain older than Rust 1.85, or the package does not build with the new dependency, run `cargo orckales docs problems`.
 2. **Read the instruction block** under "Write the agent instructions" in `cargo orckales skill setup`. It governs you from the start of this session, though nobody has added it to the repository yet. It says who owns the laws and who owns the code, how the work goes, which skill to read before each kind of oracle work, and the lint rule. Until the setup is finished, the lint rule means the repository's own checks. The oracle lints come with the setup, and their absence is not a problem to report.
 
 The developer can name a part of the code at any time, and you start there.
 
-**Done when** the developer replied to your first message (first session), the dependency builds, `cargo mutants --version` prints a version, and you read the instruction block.
+**Done when** the developer replied to your first message (first session), the dependency builds or, in a workspace, waits for the spot, `cargo mutants --version` prints a version, and you read the instruction block.
 
 ## 2. Look around
 
@@ -240,7 +240,7 @@ Then ask the developer to approve the potential laws that the authority decides.
 
 2. **Run it on the unchanged code** with `cargo test -p <package> -- --exact <test>`. A failure prints the law, the smallest counterexample, and a `replay:` line.
 
-   A first failing run is often the oracle's own setup. A compile error, a calibration failure, a reach failure, a model crash, or a failing `registration` unit is the oracle's own. So is a driver that calls the code wrongly, or a model that disagrees with an approved law. Check that first, and say so in a line if that is what it was. A `failure: law "<name>"` line that remains under an adopted law is a possible bug. Present it like a probe finding, as a class of bugs, with the oracle's smallest counterexample as the example and the units that failed. A campaign stops at its first failing history, so the oracle gives no share of failing inputs. Measure that share with a probe over a sample.
+   A first failing run is often the oracle's own setup. A compile error, a calibration failure, a reach failure, a model crash, or a failing `registration` unit is the oracle's own. So is a driver that calls the code wrongly, or a model that disagrees with an approved law. Check that first, and say so in a line if that is what it was. One calibration failure is not setup: `the history fails before the wrong answer is planted, with law "<name>"` under an adopted law. A defect that breaks that history makes each calibration bound to it fail with it, and the calibration passes after the fix. Count it with the defect. A `failure: law "<name>"` line that remains under an adopted law is a possible bug. Present it like a probe finding, as a class of bugs, with the oracle's smallest counterexample as the example and the units that failed. A campaign stops at its first failing history, so the oracle gives no share of failing inputs. Measure that share with a probe over a sample.
 
    When it passes, tell the developer what a pass means, the first time: "A pass means every law held on every input the oracle tried. The gap check shows what it has not tried yet."
 

@@ -51,11 +51,11 @@ orckales/
 │   │   │       ├── mod.rs          # Arguments, the order of the run, exit codes
 │   │   │       ├── protocol.rs     # Each kind of output line, where the lines go, and the ways a run stops
 │   │   │       ├── process.rs      # Child processes, process groups, signals
-│   │   │       ├── workspace.rs    # The package under check, from `cargo metadata`
+│   │   │       ├── workspace.rs    # The package under check, from `cargo metadata`, and its features, from `cargo tree`
 │   │   │       ├── out.rs          # The report directory, its lock, and the files that a new run removes
 │   │   │       ├── baseline.rs     # The tests with no mutant active
 │   │   │       ├── cargo_mutants.rs # cargo-mutants: its commands, its files, its exit codes
-│   │   │       ├── source.rs       # The functions, calls, probe calls, and skip attributes of the package
+│   │   │       ├── source.rs       # The functions, calls, probe calls, skip attributes, and `cfg` attributes of the package
 │   │   │       ├── ownership.rs    # Which properties answer for a place in the source
 │   │   │       ├── subjects.rs     # The mutants, the authored mutants, and the `excluded` entries of the checked files, sorted by who judges them
 │   │   │       ├── campaign.rs     # One run of cargo-mutants for each owner, read as it goes
@@ -74,7 +74,7 @@ orckales/
 │   │       └── fixtures/
 │   │           ├── weak/           # A crate whose oracles are weak on purpose
 │   │           ├── scoped/         # Two properties that reach the same function
-│   │           ├── calls/          # Ownership through calls, probe-only code, a skip attribute
+│   │           ├── calls/          # Ownership through calls, probe-only code, code that a feature leaves out, a skip attribute
 │   │           ├── authored/       # A crate with authored mutants in `mutants/`, one for each way one ends
 │   │           ├── outside/        # A crate that does not build in a copy, with `greeting.txt`
 │   │           └── unreached/      # A crate whose histories leave one branch out, with one authored mutant of it
@@ -161,7 +161,7 @@ Inside `orckales-cli/src/gaps`, each outside tool and each kind of file has one 
 - Only `out.rs` prepares the report directory and takes its lock. It names the files of the baseline, of the copy check, of the runs of cargo-mutants, and of the report, and the other modules ask `OutDirectory` for each of those paths. The modules `authored.rs`, `journal.rs`, and `coverage.rs` name their own files under `OutDirectory::path`, and `OutDirectory::prepare` names what a new run removes. The files that cargo-mutants writes under `mutants/<n>/` keep their names in `cargo_mutants.rs`.
 - Only `process.rs` starts the child processes that run long: the runs of cargo-mutants, the build and the tests of an authored mutant, and the coverage runs. A child that ends at once goes through `process::output`, so an interrupt is the reason a run stops, and never the failure of the child that the interrupt ended. The module `coverage.rs` asks for the version of cargo-llvm-cov itself, and checks the signals after that command. The method `Running::wait_within` ends a child and its process group at a time limit.
 - Only `cargo_mutants.rs` knows the flags, the files, and the exit codes of cargo-mutants. The module `campaign.rs` decides which mutants each owner tests and when a mutant has every result. Only `coverage.rs` knows the command and the report of cargo-llvm-cov.
-- Only `ownership.rs` decides which properties answer for a place in the source. The module `subjects.rs` asks it for each mutant of cargo-mutants and for the place of each authored mutant, and `source.rs` gives it the functions and their calls.
+- Only `ownership.rs` decides which properties answer for a place in the source. The module `subjects.rs` asks it for each mutant of cargo-mutants and for the place of each authored mutant, and `source.rs` gives it the functions and their calls. The module `subjects.rs` also asks `source.rs` whether a `cfg` attribute takes the code of a mutant out of the build with the features of the run.
 - Only `journal.rs` writes to a source file of the package under check. The module `authored.rs` asks it to apply a patch, and the file gets its content back on every way out of the run.
 - A file of the package has one name in the gap check, relative to the package. The method [[crates/orckales-cli/src/gaps/workspace.rs#Workspace#file]] gives it for each `owns` entry and each `--source`, however the path is written. The module `authored.rs` checks the `source` of an authored mutant itself: it takes a path relative to the package, and the file can be missing.
 

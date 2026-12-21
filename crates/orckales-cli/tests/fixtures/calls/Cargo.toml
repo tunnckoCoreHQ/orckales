@@ -1,6 +1,6 @@
 [package]
 name = "orckales-calls"
-description = "A crate whose oracle owns one function that calls others. The tests of cargo-orckales check that ownership follows the calls, that probe-only code is left out, and that a `mutants::skip` attribute on owned code is a gap."
+description = "A crate whose oracle owns one function that calls others. The tests of cargo-orckales check that ownership follows the calls, that probe-only code and code that the features do not build are left out, and that a `mutants::skip` attribute on owned code is a gap."
 version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"
@@ -11,3 +11,6 @@ publish = false
 [dependencies]
 mutants = "0.0.3"
 orckales-core = { path = "../../../../orckales-core" }
+
+[features]
+cents = []

@@ -70,6 +70,8 @@ cargo orckales gaps                              crates/orckales-cli/src/gaps/mo
   → subjects::collect      cargo mutants --list --json                       cargo_mutants.rs
                            the functions and calls of the package           source.rs
                            the owners of each mutant: by `owns`, by call     ownership.rs
+                           cargo tree: the features of the run              workspace.rs
+                           leaves out probe-only code and code that a `cfg` attribute takes out of that build
                            the place and the owners of each authored mutant, then --only
   → campaign::run          one `cargo mutants` for each owner that judges: --re <its mutants> -- --exact <its test>
                            with ORCKALES_BASELINE=<baseline.jsonl>
@@ -143,6 +145,8 @@ The units `registration` and `work bound` run no history, and their route is `no
 The type [[crates/orckales-cli/src/gaps/ownership.rs#Ownership]] says which properties answer for a place in the source.
 
 A property answers for the functions that its `owns` entries name, and for every function that those reach through calls.
+
+A call reaches every function that its path can name, because the check reads the source and knows no types: `Type::from(value)` reaches the `from` of each `From` impl of `Type`. A qualified call `<Type as Trait<Argument>>::method` names the impl itself, so [[crates/orckales-cli/src/gaps/source.rs#Source#reached]] follows it only to the impls whose first trait argument has a name in common with `Argument`. When no impl does, it follows the call to every function of the name, so a path that the check cannot match never loses an owner.
 
 - **Used by**: `subjects.rs`, for each mutant and for each `mutants::skip` attribute.
 - **Why it matters**: a mutant with no owner is not judged, and a mutant with two owners waits for the run of each.

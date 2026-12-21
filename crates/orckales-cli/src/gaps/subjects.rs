@@ -65,6 +65,9 @@ pub struct Subjects {
     pub unowned: Vec<Subject>,
     pub excluded: Vec<Subject>,
     pub probe_only: usize,
+    /// Mutants in code that a `cfg` attribute takes out of the build with
+    /// the features of the run. Such a mutant changes nothing that runs.
+    pub not_built: Vec<Subject>,
 }
 
 impl Subjects {
@@ -83,6 +86,11 @@ impl Subjects {
                 mutants: self.probe_only,
             }));
         }
+        if !self.not_built.is_empty() {
+            output.say(Line::Note(Note::NotBuilt {
+                mutants: self.not_built.len(),
+            }));
+        }
     }
 }
 
@@ -90,6 +98,7 @@ struct Checked<'a> {
     files: &'a BTreeSet<String>,
     source: &'a Source,
     ownership: &'a Ownership<'a>,
+    features: &'a BTreeSet<String>,
 }
 
 pub fn collect(
@@ -107,12 +116,14 @@ pub fn collect(
         run.output.say(Line::Note(Note::Unread { file, reason }));
     }
     let ownership = Ownership::new(&entries, &source);
+    let features = workspace.features(&run.args.features(), &run.signals)?;
 
     let files = checked_files(run, &ownership)?;
     let checked = Checked {
         files: &files,
         source: &source,
         ownership: &ownership,
+        features: &features,
     };
     let in_the_package = listed.iter().filter_map(|listed| {
         let file = workspace.in_package(&listed.file_in_workspace)?;
@@ -128,7 +139,11 @@ pub fn collect(
     for one in authored.iter().filter(|one| chosen(&one.source)) {
         let placed = placed(one, &workspace.package_root(), &source, &ownership);
         let judged = placed.mutant.judging_owners(&judges).next().is_some();
-        if placed.misplaced.is_some() || judged {
+        let not_built = placed.misplaced.is_none()
+            && source.not_built(&placed.mutant.file, placed.mutant.line, &features);
+        if not_built {
+            subjects.not_built.push(placed.mutant);
+        } else if placed.misplaced.is_some() || judged {
             subjects.authored.push(placed);
         } else if placed.mutant.owners.is_empty() {
             subjects.unowned.push(placed.mutant);
@@ -146,7 +161,8 @@ pub fn collect(
 }
 
 /// Leaves in `subjects` the mutants that `--only` names, and nothing else:
-/// the run is about them, so it has no word on unowned or probe-only code.
+/// the run is about them, so it has no word on unowned, probe-only, or
+/// unbuilt code.
 fn keep_only(only: &[String], subjects: &mut Subjects) -> Result<(), Stop> {
     let ids: BTreeSet<&str> = subjects
         .judged
@@ -170,6 +186,7 @@ fn keep_only(only: &[String], subjects: &mut Subjects) -> Result<(), Stop> {
     subjects.authored.retain(|placed| named(&placed.mutant));
     subjects.unowned.clear();
     subjects.probe_only = 0;
+    subjects.not_built.clear();
 
     Ok(())
 }
@@ -204,7 +221,9 @@ impl Checked<'_> {
             }
 
             let mutant = self.mutant(listed, file);
-            if mutant.owners.is_empty() {
+            if self.source.not_built(file, listed.from.line, self.features) {
+                subjects.not_built.push(mutant);
+            } else if mutant.owners.is_empty() {
                 subjects.unowned.push(mutant);
             } else if mutant.judging_owners(&judges).next().is_some() {
                 subjects.judged.push(mutant);
@@ -264,6 +283,7 @@ impl Checked<'_> {
             .judged
             .iter()
             .chain(&subjects.blocked)
+            .chain(&subjects.not_built)
             .map(|mutant| Place {
                 file: &mutant.file,
                 line: mutant.line,
@@ -346,6 +366,11 @@ pub fn cents(euros: u64) -> u64 {
 pub fn label(id: u64) -> String {
     id.to_string()
 }
+
+#[cfg(feature = \"express\")]
+pub fn rush(grams: u64) -> u64 {
+    fee(grams) + 5
+}
 ";
 
     fn listed(function: &str, line: u32, columns: (u32, u32), change: &str) -> Listed {
@@ -365,6 +390,10 @@ pub fn label(id: u64) -> String {
     }
 
     fn sorted(files: &[&str], judging: &[&str]) -> Subjects {
+        sorted_with(files, judging, &[])
+    }
+
+    fn sorted_with(files: &[&str], judging: &[&str], features: &[&str]) -> Subjects {
         let source = Source::of([("src/parcel.rs".to_string(), PARCEL.to_string())]);
         let entries = [
             Entry {
@@ -377,18 +406,26 @@ pub fn label(id: u64) -> String {
                 file: "src/parcel.rs".to_string(),
                 path: Some("label"),
             },
+            Entry {
+                property: "parcel-fee",
+                file: "src/parcel.rs".to_string(),
+                path: Some("rush"),
+            },
         ];
         let ownership = Ownership::new(&entries, &source);
         let files: BTreeSet<String> = files.iter().map(|file| file.to_string()).collect();
+        let features: BTreeSet<String> = features.iter().map(|one| one.to_string()).collect();
         let checked = Checked {
             files: &files,
             source: &source,
             ownership: &ownership,
+            features: &features,
         };
         let listed = [
             listed("fee", 5, (5, 14), "replace * with + in fee"),
             listed("fee", 4, (21, 22), "replace + with - in fee"),
             listed("cents", 9, (5, 16), "replace * with + in cents"),
+            listed("rush", 19, (16, 17), "replace + with - in rush"),
         ];
 
         checked.sort(
@@ -444,6 +481,7 @@ pub fn label(id: u64) -> String {
         assert_eq!(subjects.judged[0].place(), "src/parcel.rs#fee");
         assert_eq!(changes(&subjects.unowned), ["replace * with + in cents"]);
         assert_eq!(subjects.probe_only, 1);
+        assert_eq!(changes(&subjects.not_built), ["replace + with - in rush"]);
         assert!(subjects.blocked.is_empty());
 
         let [hidden] = subjects.excluded.as_slice() else {
@@ -453,6 +491,17 @@ pub fn label(id: u64) -> String {
         assert_eq!(hidden.place(), "src/parcel.rs#label");
         assert_eq!(hidden.line, 12);
         assert!(hidden.id.starts_with(ID_OF_HIDDEN_CODE));
+    }
+
+    #[test]
+    fn a_mutant_in_code_that_the_features_build_is_judged() {
+        let subjects = sorted_with(&["src/parcel.rs"], &["parcel-fee"], &["express"]);
+
+        assert_eq!(
+            changes(&subjects.judged),
+            ["replace * with + in fee", "replace + with - in rush"]
+        );
+        assert!(subjects.not_built.is_empty());
     }
 
     #[test]
@@ -483,6 +532,7 @@ pub fn label(id: u64) -> String {
                     subjects.excluded[0].id
                 ),
                 "orckales: note 1 mutants of probe-only code are left out: the arguments of `probe`, `work::add`, and `work::tick` report to the oracle and change no behavior".to_string(),
+                "orckales: note 1 mutants of code that the features of this run do not build are left out: a `cfg` attribute takes that code out of this build, so check it in a run with features that build it".to_string(),
             ]
         );
     }
@@ -495,5 +545,6 @@ pub fn label(id: u64) -> String {
         assert!(subjects.unowned.is_empty());
         assert!(subjects.excluded.is_empty());
         assert_eq!(subjects.probe_only, 0);
+        assert!(subjects.not_built.is_empty());
     }
 }

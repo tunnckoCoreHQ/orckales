@@ -73,6 +73,9 @@ pub enum Note<'a> {
     ProbeOnly {
         mutants: usize,
     },
+    NotBuilt {
+        mutants: usize,
+    },
     Unread {
         file: &'a str,
         reason: &'a str,
@@ -186,6 +189,10 @@ impl Display for Line<'_> {
             Line::Note(Note::ProbeOnly { mutants }) => write!(
                 f,
                 "{mutants} mutants of probe-only code are left out: the arguments of `probe`, `work::add`, and `work::tick` report to the oracle and change no behavior"
+            ),
+            Line::Note(Note::NotBuilt { mutants }) => write!(
+                f,
+                "{mutants} mutants of code that the features of this run do not build are left out: a `cfg` attribute takes that code out of this build, so check it in a run with features that build it"
             ),
             Line::Note(Note::Unread { file, reason }) => write!(
                 f,
@@ -529,6 +536,7 @@ mod tests {
         }));
         output.say(Line::Note(Note::Unowned(&mutant)));
         output.say(Line::Note(Note::ProbeOnly { mutants: 2 }));
+        output.say(Line::Note(Note::NotBuilt { mutants: 4 }));
         output.say(Line::Note(Note::Unread {
             file: "src/broken.rs",
             reason: "expected `;`",
@@ -607,6 +615,7 @@ mod tests {
                 "orckales: baseline 1 of 2 oracle files failed (provisional)",
                 "orckales: note unowned src/parcel.rs#fee L5 replace * with + in fee",
                 "orckales: note 2 mutants of probe-only code are left out: the arguments of `probe`, `work::add`, and `work::tick` report to the oracle and change no behavior",
+                "orckales: note 4 mutants of code that the features of this run do not build are left out: a `cfg` attribute takes that code out of this build, so check it in a run with features that build it",
                 "orckales: note cannot read src/broken.rs as Rust source, so no call from it is followed: expected `;`",
                 "orckales: note property \"parcel-fee\" owns src/parcel.rs#Parcel::fee, and no mutant is in a function of that path",
                 "orckales: note restored /work/parcel/src/parcel.rs from the journal of a run that did not end: an authored mutant was in it",

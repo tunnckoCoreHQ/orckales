@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use quote::ToTokens;
+use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
@@ -58,7 +59,19 @@ pub struct Function {
     pub path: String,
     pub lines: Lines,
     name: String,
-    refers: Vec<String>,
+    refers: Vec<Reference>,
+    /// For a function of an impl of a generic trait, such as `From<Error>`,
+    /// the names that the first type argument of the trait can have.
+    trait_argument: Vec<String>,
+}
+
+/// A reference from a function to the functions that `names` can name. A
+/// qualified call `<Type as Trait<Argument>>::method` also gives the names
+/// that `Argument` can have.
+#[derive(Debug)]
+struct Reference {
+    names: Vec<String>,
+    argument: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -75,12 +88,113 @@ struct Probe {
     to: Position,
 }
 
+/// The condition of a `cfg` attribute, as far as the features of the
+/// package decide it.
+#[derive(Debug)]
+enum Cfg {
+    Feature(String),
+    /// A condition that the features do not decide, such as `unix`.
+    Other,
+    Not(Box<Cfg>),
+    All(Vec<Cfg>),
+    Any(Vec<Cfg>),
+}
+
+impl Cfg {
+    fn of(attribute: &syn::Attribute) -> Option<Self> {
+        if !attribute.path().is_ident("cfg") {
+            return None;
+        }
+
+        let condition = attribute
+            .parse_args::<syn::Meta>()
+            .map_or(Cfg::Other, |meta| Cfg::of_meta(&meta));
+
+        Some(condition)
+    }
+
+    fn of_meta(meta: &syn::Meta) -> Self {
+        match meta {
+            syn::Meta::NameValue(pair) if pair.path.is_ident("feature") => match &pair.value {
+                syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(name),
+                    ..
+                }) => Cfg::Feature(name.value()),
+                _ => Cfg::Other,
+            },
+            syn::Meta::List(list) => {
+                let parser = Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated;
+                let Ok(inner) = list.parse_args_with(parser) else {
+                    return Cfg::Other;
+                };
+                let mut inner: Vec<Cfg> = inner.iter().map(Cfg::of_meta).collect();
+
+                if list.path.is_ident("all") {
+                    Cfg::All(inner)
+                } else if list.path.is_ident("any") {
+                    Cfg::Any(inner)
+                } else if list.path.is_ident("not") && inner.len() == 1 {
+                    Cfg::Not(Box::new(inner.remove(0)))
+                } else {
+                    Cfg::Other
+                }
+            }
+            _ => Cfg::Other,
+        }
+    }
+
+    /// Whether the condition holds in a build with `features`, or `None`
+    /// when the features do not decide it.
+    fn holds(&self, features: &BTreeSet<String>) -> Option<bool> {
+        match self {
+            Cfg::Feature(name) => Some(features.contains(name)),
+            Cfg::Other => None,
+            Cfg::Not(inner) => inner.holds(features).map(|holds| !holds),
+            Cfg::All(conditions) => {
+                let held: Vec<Option<bool>> = conditions
+                    .iter()
+                    .map(|condition| condition.holds(features))
+                    .collect();
+                if held.contains(&Some(false)) {
+                    Some(false)
+                } else if held.contains(&None) {
+                    None
+                } else {
+                    Some(true)
+                }
+            }
+            Cfg::Any(conditions) => {
+                let held: Vec<Option<bool>> = conditions
+                    .iter()
+                    .map(|condition| condition.holds(features))
+                    .collect();
+                if held.contains(&Some(true)) {
+                    Some(true)
+                } else if held.contains(&None) {
+                    None
+                } else {
+                    Some(false)
+                }
+            }
+        }
+    }
+}
+
+/// The lines of `file` that a `cfg` attribute with `cfg` is on.
+#[derive(Debug)]
+struct Gate {
+    file: String,
+    lines: Lines,
+    cfg: Cfg,
+}
+
 #[derive(Debug, Default)]
 pub struct Source {
     pub functions: Vec<Function>,
     pub skips: Vec<Skip>,
     pub unread: Vec<(String, String)>,
     probes: Vec<Probe>,
+    gates: Vec<Gate>,
 }
 
 impl Source {
@@ -116,19 +230,54 @@ impl Source {
         let mut reached = seeds.clone();
         let mut waiting: Vec<usize> = seeds.iter().copied().collect();
         while let Some(index) = waiting.pop() {
-            let targets = self.functions[index]
-                .refers
-                .iter()
-                .filter_map(|name| by_name.get(name.as_str()))
-                .flatten();
-            for target in targets {
-                if reached.insert(*target) {
-                    waiting.push(*target);
+            for reference in &self.functions[index].refers {
+                for target in self.targets(reference, &by_name) {
+                    if reached.insert(target) {
+                        waiting.push(target);
+                    }
                 }
             }
         }
 
         reached
+    }
+
+    /// The functions that `reference` names. A qualified call goes only to
+    /// the impls of the trait argument that it names, when the source has
+    /// such an impl.
+    fn targets(&self, reference: &Reference, by_name: &BTreeMap<&str, Vec<usize>>) -> Vec<usize> {
+        let named: Vec<usize> = reference
+            .names
+            .iter()
+            .filter_map(|name| by_name.get(name.as_str()))
+            .flatten()
+            .copied()
+            .collect();
+        let of_the_argument: Vec<usize> = named
+            .iter()
+            .copied()
+            .filter(|target| {
+                self.functions[*target]
+                    .trait_argument
+                    .iter()
+                    .any(|name| reference.argument.contains(name))
+            })
+            .collect();
+
+        if of_the_argument.is_empty() {
+            named
+        } else {
+            of_the_argument
+        }
+    }
+
+    /// Whether a `cfg` attribute takes `line` of `file` out of a build with
+    /// `features`: the attribute is on that line, and the features make its
+    /// condition false.
+    pub fn not_built(&self, file: &str, line: u32, features: &BTreeSet<String>) -> bool {
+        self.gates.iter().any(|gate| {
+            gate.file == file && gate.lines.holds(line) && gate.cfg.holds(features) == Some(false)
+        })
     }
 
     /// The function that holds `line` of `file`: the innermost one, when a
@@ -255,6 +404,7 @@ struct Reader<'a> {
     module: Vec<String>,
     container: Vec<String>,
     self_type: Option<String>,
+    trait_argument: Vec<String>,
     uses: Vec<Uses>,
     open: Vec<Open>,
 }
@@ -267,6 +417,7 @@ impl<'a> Reader<'a> {
             module: module_of(file),
             container: Vec::new(),
             self_type: None,
+            trait_argument: Vec::new(),
             uses: Vec::new(),
             open: Vec::new(),
         }
@@ -310,9 +461,36 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn refer(&mut self, names: Vec<String>) {
+    /// The names that the type `of` can have, when it is a path.
+    fn type_candidates(&self, of: &syn::Type) -> Vec<String> {
+        type_path(of)
+            .map(|path| self.candidates(&segments(path)))
+            .unwrap_or_default()
+    }
+
+    /// The reference of a qualified path `<Type as Trait<Argument>>::method`:
+    /// the `method` of `Type`, of `Trait`, and the names of `Argument`.
+    fn qualified(&self, qself: &syn::QSelf, path: &syn::Path) -> Reference {
+        let mut names = self.candidates(&segments(path));
+        if let (Some(of_type), Some(method)) = (type_path(&qself.ty), path.segments.last()) {
+            let mut call = segments(of_type);
+            call.push(method.ident.to_string());
+            names.extend(self.candidates(&call));
+        }
+        let argument = qself
+            .position
+            .checked_sub(1)
+            .and_then(|last_of_the_trait| path.segments.iter().nth(last_of_the_trait))
+            .and_then(first_type_argument)
+            .map(|argument| self.type_candidates(argument))
+            .unwrap_or_default();
+
+        Reference { names, argument }
+    }
+
+    fn refer(&mut self, reference: Reference) {
         if let Some(open) = self.open.last() {
-            self.source.functions[open.index].refers.extend(names);
+            self.source.functions[open.index].refers.push(reference);
         }
     }
 
@@ -330,6 +508,7 @@ impl<'a> Reader<'a> {
             lines: Lines::of(span),
             name: full.join("::"),
             refers: Vec::new(),
+            trait_argument: self.trait_argument.clone(),
         });
 
         Open {
@@ -337,10 +516,26 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn skip(&mut self, attributes: &[syn::Attribute], span: proc_macro2::Span) {
-        for attribute in attributes.iter().filter(|one| is_skip(one)) {
-            self.note_skip(attribute, Lines::of(span));
+    /// Notes the `mutants::skip` and the `cfg` attributes of the item at
+    /// `span`.
+    fn attributes(&mut self, attributes: &[syn::Attribute], span: proc_macro2::Span) {
+        let lines = Lines::of(span);
+        for attribute in attributes {
+            if is_skip(attribute) {
+                self.note_skip(attribute, lines);
+            }
+            if let Some(cfg) = Cfg::of(attribute) {
+                self.gate(cfg, lines);
+            }
         }
+    }
+
+    fn gate(&mut self, cfg: Cfg, lines: Lines) {
+        self.source.gates.push(Gate {
+            file: self.file.to_string(),
+            lines,
+            cfg,
+        });
     }
 
     fn note_skip(&mut self, attribute: &syn::Attribute, hides: Lines) {
@@ -391,29 +586,46 @@ fn segments(path: &syn::Path) -> Vec<String> {
         .collect()
 }
 
-fn type_names(self_type: &syn::Type) -> Option<(String, String)> {
-    match self_type {
-        syn::Type::Path(path) => {
-            let names = segments(&path.path);
-            let last = names.last()?.clone();
-
-            Some((names.join("::"), last))
-        }
-        syn::Type::Reference(reference) => type_names(&reference.elem),
-        syn::Type::Paren(paren) => type_names(&paren.elem),
-        syn::Type::Group(group) => type_names(&group.elem),
+fn type_path(of: &syn::Type) -> Option<&syn::Path> {
+    match of {
+        syn::Type::Path(path) => Some(&path.path),
+        syn::Type::Reference(reference) => type_path(&reference.elem),
+        syn::Type::Paren(paren) => type_path(&paren.elem),
+        syn::Type::Group(group) => type_path(&group.elem),
         _ => None,
     }
 }
 
+fn type_names(self_type: &syn::Type) -> Option<(String, String)> {
+    let names = segments(type_path(self_type)?);
+    let last = names.last()?.clone();
+
+    Some((names.join("::"), last))
+}
+
+/// The first type argument of `segment`: `Error` in `From<Error>`.
+fn first_type_argument(segment: &syn::PathSegment) -> Option<&syn::Type> {
+    let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return None;
+    };
+
+    arguments.args.iter().find_map(|argument| match argument {
+        syn::GenericArgument::Type(of) => Some(of),
+        _ => None,
+    })
+}
+
 impl<'ast> Visit<'ast> for Reader<'_> {
     fn visit_file(&mut self, file: &'ast syn::File) {
+        let whole = Lines {
+            first: 1,
+            last: u32::MAX,
+        };
         if let Some(attribute) = file.attrs.iter().find(|one| is_skip(one)) {
-            let whole = Lines {
-                first: 1,
-                last: u32::MAX,
-            };
             self.note_skip(attribute, whole);
+        }
+        for cfg in file.attrs.iter().filter_map(Cfg::of) {
+            self.gate(cfg, whole);
         }
 
         self.uses.push(Uses::of(&file.items));
@@ -422,7 +634,7 @@ impl<'ast> Visit<'ast> for Reader<'_> {
     }
 
     fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
-        self.skip(&item.attrs, item.span());
+        self.attributes(&item.attrs, item.span());
         let Some((_, items)) = &item.content else {
             return;
         };
@@ -440,16 +652,25 @@ impl<'ast> Visit<'ast> for Reader<'_> {
     }
 
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
-        self.skip(&item.attrs, item.span());
+        self.attributes(&item.attrs, item.span());
         let Some((name, last)) = type_names(&item.self_ty) else {
             return visit::visit_item_impl(self, item);
         };
+        let trait_argument = item
+            .trait_
+            .as_ref()
+            .and_then(|(_, implemented, _)| implemented.segments.last())
+            .and_then(first_type_argument)
+            .map(|argument| self.type_candidates(argument))
+            .unwrap_or_default();
 
+        let outer = std::mem::replace(&mut self.trait_argument, trait_argument);
         self.within_type(name, last, |reader| visit::visit_item_impl(reader, item));
+        self.trait_argument = outer;
     }
 
     fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
-        self.skip(&item.attrs, item.span());
+        self.attributes(&item.attrs, item.span());
         let name = item.ident.to_string();
 
         self.within_type(name.clone(), name, |reader| {
@@ -458,7 +679,7 @@ impl<'ast> Visit<'ast> for Reader<'_> {
     }
 
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
-        self.skip(&item.attrs, item.span());
+        self.attributes(&item.attrs, item.span());
         let open = self.function(&item.sig.ident, item.span());
 
         self.open.push(open);
@@ -467,7 +688,7 @@ impl<'ast> Visit<'ast> for Reader<'_> {
     }
 
     fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
-        self.skip(&item.attrs, item.span());
+        self.attributes(&item.attrs, item.span());
         let open = self.function(&item.sig.ident, item.span());
 
         self.open.push(open);
@@ -476,7 +697,7 @@ impl<'ast> Visit<'ast> for Reader<'_> {
     }
 
     fn visit_trait_item_fn(&mut self, item: &'ast syn::TraitItemFn) {
-        self.skip(&item.attrs, item.span());
+        self.attributes(&item.attrs, item.span());
         if item.default.is_none() {
             return;
         }
@@ -514,8 +735,14 @@ impl<'ast> Visit<'ast> for Reader<'_> {
     }
 
     fn visit_expr_path(&mut self, path: &'ast syn::ExprPath) {
-        let names = self.candidates(&segments(&path.path));
-        self.refer(names);
+        let reference = match &path.qself {
+            Some(qself) => self.qualified(qself, &path.path),
+            None => Reference {
+                names: self.candidates(&segments(&path.path)),
+                argument: Vec::new(),
+            },
+        };
+        self.refer(reference);
 
         visit::visit_expr_path(self, path);
     }
@@ -527,7 +754,10 @@ impl<'ast> Visit<'ast> for Reader<'_> {
             let mut name = self.module.clone();
             name.push(self_type);
             name.push(call.method.to_string());
-            self.refer(vec![name.join("::")]);
+            self.refer(Reference {
+                names: vec![name.join("::")],
+                argument: Vec::new(),
+            });
         }
 
         visit::visit_expr_method_call(self, call);
@@ -749,5 +979,85 @@ fn open() -> u64 {
             .collect();
 
         assert_eq!(skips, [(1, 1, 2), (4, 4, 7), (10, 10, 10)]);
+    }
+
+    #[test]
+    fn a_cfg_attribute_takes_its_code_out_of_a_build_whose_features_make_it_false() {
+        let text = "\
+#[cfg(feature = \"passkey\")]
+fn with_passkeys() -> u64 { 1 }
+
+#[cfg(not(feature = \"passkey\"))]
+fn no_passkeys() -> u64 { 2 }
+
+#[cfg(all(feature = \"s3\", unix))]
+fn s3_on_unix() -> u64 { 3 }
+
+#[cfg(any(feature = \"s3\", windows))]
+fn s3_or_windows() -> u64 { 4 }
+
+#[cfg(unix)]
+fn on_unix() -> u64 { 5 }
+
+#[cfg(feature = \"passkey\")]
+impl Vault {
+    fn open(&self) -> u64 { 6 }
+}
+";
+        let gated_file = "#![cfg(feature = \"passkey\")]\nfn seal() -> u64 { 7 }\n";
+        let source = read(&[("src/lib.rs", text), ("src/passkey.rs", gated_file)]);
+        let not_built = |features: &[&str]| {
+            let features: BTreeSet<String> = features.iter().map(|one| one.to_string()).collect();
+            let lines = [2, 5, 8, 11, 14, 18];
+            let mut out: Vec<u32> = lines
+                .into_iter()
+                .filter(|line| source.not_built("src/lib.rs", *line, &features))
+                .collect();
+            if source.not_built("src/passkey.rs", 2, &features) {
+                out.push(0);
+            }
+
+            out
+        };
+
+        assert_eq!(not_built(&[]), [2, 8, 18, 0]);
+        assert_eq!(not_built(&["passkey", "s3"]), [5]);
+        assert_eq!(not_built(&["passkey"]), [5, 8]);
+    }
+
+    #[test]
+    fn a_qualified_call_reaches_only_the_impl_of_the_trait_argument_it_names() {
+        let text = "\
+use crate::Error;
+use kessl_core::vault::Error as VaultError;
+pub struct ApiError;
+impl From<Error> for ApiError {
+    fn from(_: Error) -> Self { ApiError }
+}
+impl From<kessl_core::vault::Error> for ApiError {
+    fn from(_: kessl_core::vault::Error) -> Self { ApiError }
+}
+pub fn pair(error: VaultError) -> ApiError { <ApiError as From<VaultError>>::from(error) }
+pub fn any(error: VaultError) -> ApiError { ApiError::from(error) }
+pub fn other(error: std::io::Error) -> ApiError { <ApiError as From<std::io::Error>>::from(error) }
+";
+        let source = read(&[("src/api.rs", text)]);
+        let reached_lines = |path: &str| -> Vec<u32> {
+            let seeds = BTreeSet::from([index(&source, "src/api.rs", path)]);
+            let mut lines: Vec<u32> = source
+                .reached(&seeds)
+                .into_iter()
+                .map(|index| source.functions[index].lines.first)
+                .collect();
+            lines.sort();
+
+            lines
+        };
+
+        assert_eq!(reached_lines("pair"), [8, 10]);
+        assert_eq!(reached_lines("any"), [5, 8, 11]);
+        // No impl has the argument that the call names, so it reaches every
+        // `from`, as an unqualified call does.
+        assert_eq!(reached_lines("other"), [5, 8, 12]);
     }
 }

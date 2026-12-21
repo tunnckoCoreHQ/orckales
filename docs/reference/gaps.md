@@ -71,7 +71,7 @@ The flags `--only`, `--source`, and `--property` make a partial run, and "Partia
 3. It reads the authored mutants of `--mutants`. A file that is not an authored mutant refuses the run.
 4. It builds the tests of the package. A build failure refuses the run.
 5. It runs the baseline: every test target of the package with no mutant active, with `ORCKALES_EVIDENCE=1` and the seed. Each property writes its law record and one record for each unit.
-6. It lists the mutants of the package with cargo-mutants, and it reads the source of the package to find the functions that owned code calls. It keeps the mutants that a property owns. It leaves out the mutants of probe-only code. It finds the place and the owners of each authored mutant.
+6. It lists the mutants of the package with cargo-mutants, and it reads the source of the package to find the functions that owned code calls. It keeps the mutants that a property owns. It leaves out the mutants of probe-only code and the mutants of code that the features of the run do not build. It finds the place and the owners of each authored mutant.
 7. It runs cargo-mutants once for each property that owns a mutant, with the same seed and with the baseline records. A run gives its mutants the test of that one property and no other test. A test of another oracle cannot decide how a mutant ends, and a test that does not end cannot hide the verdict of another owner. Every run builds in the directory `build`, so the dependencies compile once.
 8. It applies each authored mutant in place in the package, one at a time, runs the test of each of its owners, and restores the source file.
 9. It classifies each mutant.
@@ -85,6 +85,7 @@ A property answers for the code in its `owns` list. An entry is a source file re
 - A file entry owns every mutant in the file.
 - A path entry owns a mutant when the path is a run of whole `::` segments of the function that holds the mutant. Generic parameters do not count: `Memo<K, V>::get` matches `Memo::get`, `Memo`, and `get`. A method of a trait impl is named by its type, so `fmt` of `impl Display for Slug<T>` is `Slug::fmt`. A short path matches wherever it appears: `#get` owns every function named `get` in the file.
 - A property that owns a function also owns the functions that the function reaches, in every file of the package. The check follows a reference that names its target by a path: `helper(..)`, `module::helper(..)`, `Self::helper(..)`, `self.helper(..)`, `Type::new(..)`, and a function passed by name. It follows the `use` items of the file.
+- A call `Type::from(value)` reaches the `from` of every `From` impl of `Type`, because the check does not know the type of `value`. A qualified call `<Type as From<Argument>>::from(value)` reaches only the impl of `From<Argument>`, when the source has an impl whose trait argument has the same path, after the `use` items. With no such impl, it reaches every `from` of `Type`. The same holds for each generic trait: the first type argument of the trait selects the impl.
 - A mutant with more than one owner runs once for each owner. A law verdict of any owner kills it.
 - A mutant in a selected file that no property owns is unowned. The check does not judge it. It prints a `note unowned` line and lists the mutant in the report.
 
@@ -93,6 +94,7 @@ The check reads the source and knows no types. It does not follow a method call 
 ## Code that the check leaves out or names
 
 - **Probe-only code.** The arguments of `orckales_core::probe`, `work::add`, and `work::tick` report to the oracle and change no behavior of production. The check judges no mutant inside such a call, and one `note` line gives their count.
+- **Code that the features do not build.** A `cfg` attribute that names features, such as `#[cfg(not(feature = "passkey"))]`, takes code out of a build with other features. A mutant there changes nothing that runs, so no law can reject it. The check asks `cargo tree` which features the flags of the run enable for the package. It judges no mutant in a function, an `impl`, a `trait`, or an inline module whose `cfg` attribute those features make false, or in a file whose `#![cfg]` attribute they make false, and one `note` line gives their count. Check that code in a run with the features that build it. A condition that the features do not decide, such as `unix` or `target_arch = "wasm32"`, keeps its code in the check: `#[cfg(all(feature = "s3", unix))]` leaves code out only when `s3` is off.
 - **`mutants::skip`.** cargo-mutants makes no mutant of code under this attribute. On owned code the attribute is a gap of class `excluded`, because the check judged nothing there.
 - **`.cargo/mutants.toml`.** The check does not read it. A file there cannot take a mutant out of the check.
 
@@ -147,7 +149,7 @@ An authored mutant that cannot run has the class `does-not-apply`, which is a ga
 
 The flags `--only`, `--source`, and `--property` restrict a run to a part of the package. Such a run is partial, and its counts are not the result of the package. Four places say so: the `config` line ends with `, partial (<flags>)`, the `summary` line has ` (partial)`, `results.json` has `"partial": true`, and `summary.md` starts with a "Partial run" entry. Finish with a run without the three flags.
 
-The flag `--only` names the mutants to run again, by id: `m` and 8 hex digits, `x` and 8 hex digits, or `authored:<id>`. An authored mutant needs `--mutants` too. An id that is no owned mutant of the selected files refuses the run. The baseline still runs every property. A run with `--only` reports the named mutants only: it prints no `note unowned` line and no note on probe-only code, and its report lists no unowned mutant.
+The flag `--only` names the mutants to run again, by id: `m` and 8 hex digits, `x` and 8 hex digits, or `authored:<id>`. An authored mutant needs `--mutants` too. An id that is no owned mutant of the selected files refuses the run. The baseline still runs every property. A run with `--only` reports the named mutants only: it prints no `note unowned` line, no note on probe-only code, and no note on code that the features do not build, and its report lists no unowned mutant.
 
 ## Output lines
 
@@ -157,7 +159,7 @@ Every line starts with `orckales: <kind>`. The lines of one failing unit are ind
 | --- | --- | --- |
 | `config` | First. | `package <name>, seed <n>, out <dir>`, then `, partial (<flags>)` when `--only`, `--source`, or `--property` restricts the run |
 | `baseline` | Once for each oracle file, then once for all. | `pass <file>: <n> properties, <u> units`, or `fail <file>: <k> of <n> properties fail`, then `all <n> oracle files pass` or `<k> of <n> oracle files failed (provisional)` |
-| `note` | Before the mutants run. | `restored <file> from the journal of a run that did not end`, `unowned <place> L<line> <change>`, an `owns` path that no mutant is in, `<n> mutants of probe-only code are left out`, or `cannot read <file> as Rust source, so no call from it is followed: <reason>` |
+| `note` | Before the mutants run. | `restored <file> from the journal of a run that did not end`, `unowned <place> L<line> <change>`, an `owns` path that no mutant is in, `<n> mutants of probe-only code are left out`, `<n> mutants of code that the features of this run do not build are left out`, or `cannot read <file> as Rust source, so no call from it is followed: <reason>` |
 | `note` | After the last mutant, when coverage cannot run. | `cargo-llvm-cov is not installed`, with the install command, or `the coverage run of <property> failed`, with the path of its log. |
 | `excluded` | Before the mutants run. | `<place> L<line> <id> mutants::skip` for an attribute that hides owned code. |
 | `blocked` | Before the mutants run. | `<place> L<line> <id> <change>` for a mutant whose owners all fail in the baseline. |
@@ -295,7 +297,7 @@ Run `cargo orckales docs mutant-gap-search` for the method that closes gaps.
 | `<file> and <file> both have the id "<id>"` | Give each authored mutant an id of its own. |
 | ``<file>: `find` and `replace` are the same text, so the mutant changes nothing`` | Write in `replace` the wrong code that takes the place of `find`. |
 | ``<file>: `source` is <path>, which leaves package <name>`` | Write the path relative to the package. |
-| `--only names "<id>", which is no owned mutant of the selected files` | Name an id that a `gap` line or `results.json` prints. An authored mutant needs `--mutants` too. An unowned mutant and a mutant of a file that `--source` leaves out have no result to run again. |
+| `--only names "<id>", which is no owned mutant of the selected files` | Name an id that a `gap` line or `results.json` prints. An authored mutant needs `--mutants` too. An unowned mutant, a mutant of a file that `--source` leaves out, and a mutant of code that the features of the run do not build have no result to run again. |
 | An evidence protocol mismatch | Use the same release of `orckales-core` and `cargo-orckales`. |
 
 ## Errors
