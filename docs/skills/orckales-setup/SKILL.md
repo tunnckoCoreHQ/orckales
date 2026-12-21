@@ -68,7 +68,7 @@ Each `oracle_property!` is one `#[test]`, so `cargo test` and CI run the oracles
 
 When the random campaign of a property fails, proptest writes a regressions file next to the oracle file, such as `tests/slug_oracle.proptest-regressions`. Commit it with the oracle, and check that `.gitignore` does not exclude it.
 
-**Lint.** The command `cargo orckales lint [-p <package>] [--manifest-path <path>]` runs the oracle lints through `cargo dylint`. The first run fetches the lints from the Orckales repository and builds them with a pinned nightly toolchain. Each lint is forbidden, so an `#[allow]` in the code cannot silence it. The lints report four things in an oracle file: a plain test, `#[ignore]` or `#[should_panic]`, a raw proptest campaign, and a clock, randomness, a sleep, or the environment inside `model`, `check`, or `reached`.
+**Lint.** The command `cargo orckales lint [-p <package>] [--manifest-path <path>]` runs the oracle lints through `cargo dylint`. Without `-p`, it lints every package of the workspace. The first run fetches the lints from the Orckales repository and builds them with a pinned nightly toolchain. Each lint is forbidden, so an `#[allow]` in the code cannot silence it. The lints report four things in an oracle file: a plain test, `#[ignore]` or `#[should_panic]`, a raw proptest campaign, and a clock, randomness, a sleep, or the environment inside `model`, `check`, or `reached`.
 
 Check that the lints are live once an oracle file exists. Add a plain `#[test] fn live() {}` to it, run the command, and confirm an `orckales_unit_test` error. Then remove the test. Before the first oracle file exists, do this check after step 6.
 

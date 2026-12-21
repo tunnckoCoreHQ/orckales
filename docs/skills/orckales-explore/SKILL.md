@@ -131,7 +131,9 @@ Quick probes to choose the spots are fine. You may mention an early result with 
 
 Present two or three spots, a short paragraph each: what the code seems to promise, where that is stated, why a bug there would matter, and why it would make a good oracle. Recommend one, and stop for their choice. If they already asked you to choose, for example with "surprise me", say in a line which spot you picked and why, and go on.
 
-**Done when** one spot is chosen, by the developer or by you at their request.
+If they choose several spots, take them one at a time, in your ranking, unless they give an order. Say the order in a line. Take the first spot through step 5, then start the next one at step 3. Step 6 comes once, after the last spot or when the developer wants to stop.
+
+**Done when** one spot is chosen, by the developer or by you at their request, and any other chosen spots have an order.
 
 ## 3. Probe
 
@@ -160,6 +162,8 @@ Use one scratch package for every probe of the session. Use the crate the way it
 When a probe is cheap, run it over a grid or a random sample of inputs, count the failures, and show the smallest one. Wrap a call that may panic in `std::panic::catch_unwind`, so the probe counts panics and goes on.
 
 **Find the authority for each promise, and show it.** Look in the README, the doc comments and their examples, the tests' names and bodies, the changelog, commit messages that state an intent, source comments, and any standard that the docs name. Quote it, with the file and line. The authority is what makes a finding credible, and it becomes the documentation in the oracle file. When nothing decides a behavior, it is a design question, not a bug.
+
+**A standard that only the code follows,** such as an EIP or an RFC that none of these sources names, is not an authority yet. The code is evidence of the intent, not a promise. Ask one design question for the whole standard: "Does this code promise to follow <the standard>?" Give the clause, and what the probe showed against it. If the developer says yes, their decision makes the standard the authority, and each clause can back a potential law. Record both in the oracle file: the clause, and the decision.
 
 The developer's answer to a design question is an authority too. Once they decide it, it becomes a potential law, and the oracle can find where the code breaks it, as it does with a law from the docs. In a repository with few docs, this is the usual way to a bug: ask the question, and let the oracle check the answer. The oracle file records the decision with the developer's name, their GitHub login, and the date, so that their team knows whom to ask. Find the login with `gh api user --jq .login`. If that fails, ask for it with the first finding or design question you bring them, not with the question of where to look.
 
@@ -240,7 +244,7 @@ Then ask the developer to approve the potential laws that the authority decides.
 
 2. **Run it on the unchanged code** with `cargo test -p <package> -- --exact <test>`. A failure prints the law, the smallest counterexample, and a `replay:` line.
 
-   A first failing run is often the oracle's own setup. A compile error, a calibration failure, a reach failure, a model crash, or a failing `registration` unit is the oracle's own. So is a driver that calls the code wrongly, or a model that disagrees with an approved law. Check that first, and say so in a line if that is what it was. One calibration failure is not setup: `the history fails before the wrong answer is planted, with law "<name>"` under an adopted law. A defect that breaks that history makes each calibration bound to it fail with it, and the calibration passes after the fix. Count it with the defect. A `failure: law "<name>"` line that remains under an adopted law is a possible bug. Present it like a probe finding, as a class of bugs, with the oracle's smallest counterexample as the example and the units that failed. A campaign stops at its first failing history, so the oracle gives no share of failing inputs. Measure that share with a probe over a sample.
+   A first failing run is often the oracle's own setup. A compile error, a calibration failure, a reach failure, a model crash, a framework error, or a failing `registration` unit is the oracle's own. So is a driver that calls the code wrongly, or a model that disagrees with an approved law. Check that first, and say so in a line if that is what it was. One calibration failure is not setup: `the history fails before the wrong answer is planted, with law "<name>"` under an adopted law. A defect that breaks that history makes each calibration bound to it fail with it, and the calibration passes after the fix. Count it with the defect. A `failure: law "<name>"` line that remains under an adopted law is a possible bug. Present it like a probe finding, as a class of bugs, with the oracle's smallest counterexample as the example and the units that failed. A campaign stops at its first failing history, so the oracle gives no share of failing inputs. Measure that share with a probe over a sample.
 
    When it passes, tell the developer what a pass means, the first time: "A pass means every law held on every input the oracle tried. The gap check shows what it has not tried yet."
 

@@ -9,11 +9,11 @@ const LINTS: &str = "crates/orckales-lints";
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// The Cargo.toml of the package or of its workspace
+    /// The Cargo.toml of the workspace or of one of its packages
     #[arg(long, value_name = "PATH")]
     manifest_path: Option<PathBuf>,
 
-    /// The package to lint. Default: what `cargo check` checks here
+    /// The package to lint. Default: every package of the workspace
     #[arg(short, long, value_name = "NAME")]
     package: Option<String>,
 
@@ -69,9 +69,10 @@ fn command(args: &Args) -> Command {
     if let Some(manifest) = &args.manifest_path {
         command.arg("--manifest-path").arg(manifest);
     }
-    if let Some(package) = &args.package {
-        command.args(["--package", package, "--no-deps"]);
-    }
+    match &args.package {
+        Some(package) => command.args(["--package", package, "--no-deps"]),
+        None => command.arg("--workspace"),
+    };
     command.args(["--", "--all-targets"]);
 
     command

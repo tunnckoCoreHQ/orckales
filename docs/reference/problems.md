@@ -61,11 +61,15 @@ For the flags, the output, and the classes of the gap check, run `cargo orckales
 
 **A failure says `the campaign stopped`.** The strategy rejected too many values, for example in a `prop_filter`. Build legal values directly, so that the strategy rejects none.
 
+**A failure says `the strategy panicked`.** The code of the strategy panicked while it generated a history, for example a `prop_map` that cuts a text at a fixed index when the text is shorter. No law judged that history. The `difference:` line names the seed and the panic. Correct the strategy, so that it gives a legal history for every value it draws. This is setup, not a finding. When the strategy panics while a failing history shrinks, the report keeps that first failure. Its counterexample may not be the smallest, and the regressions file does not get it. The `replay:` line still repeats it.
+
 **A failure says that a sequence written by hand breaks a precondition.** A `Sequence::new(..)` of a constructed or a fixed history holds a call that the `preconditions` of its `ReferenceStateMachine` forbid in that state. The `difference:` line names the transition and the state. Correct the sequence, or correct `preconditions` when the contract permits the call. This is setup, not a finding.
 
 **A calibration fails with `the history fails before the wrong answer is planted`.** The history that the calibration is bound to fails under the law that the message names, before any wrong answer. On unchanged production during RED, the defect causes it: each calibration bound to a history that the defect breaks fails with it, and it passes after the fix. Check that the message names the adopted law of the defect. If it names another law, the history or the model is wrong, and that is setup.
 
 **A failure says that `work` is declared, but no history counted any work.** Call `orckales_core::work::tick()` where production does the work that the bound limits. Work counts only on the thread that runs the driver, and the same holds for a state probe.
+
+**A run passes or fails as the code of another checkout does.** Two Git worktrees of one repository share a target directory, for example through `CARGO_TARGET_DIR`. Cargo can then take the test binary of the other worktree as fresh, and the run shows nothing about this checkout. Give each worktree a target directory of its own, and run again.
 
 **A passing test prints no `orckales:` lines.** The test runner hides the output of a passing test. Run `cargo test -p <package> -- --nocapture`.
 

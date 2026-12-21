@@ -5,6 +5,8 @@
 
 mod support;
 
+use orckales_core::evidence::Outcome;
+use orckales_core::proptest::strategy::Strategy;
 use orckales_core::{
     Histories, HistoryRef, Law, Observer, Oracle, Property, Site, Trace, Verdict, caught, run,
     violation,
@@ -154,4 +156,66 @@ fn run_names_the_route_of_a_unit_that_runs_no_history() {
         panic.contains("failing: registration (no history)"),
         "{panic}"
     );
+}
+
+hosted!(grammar_panics_from_100, {
+    let mut property = doubling_property(|x| x * 2);
+    property.histories = Histories::generated((0u32..1000).prop_map(|number| {
+        assert!(number < 100, "the text is too short for {number}");
+        number
+    }))
+    .fixed_seeds(&[1])
+    .constructed("zero", &[], |_| 0)
+    .fixed("seven", 7, &[]);
+
+    off_by_one(property)
+});
+
+#[test]
+fn a_panic_of_the_grammar_is_a_framework_error_with_its_seed() {
+    let units = units("grammar_panics_from_100", &[]);
+
+    for (name, seed) in [
+        ("fixed seed 1", 1),
+        ("constructed: zero", 1),
+        ("random seed", 11),
+        ("determinism", 1),
+    ] {
+        let unit = unit(&units, name);
+        let detail = unit.detail.as_deref().unwrap();
+
+        assert_eq!(unit.outcome, Outcome::Framework, "{name}: {detail}");
+        assert!(
+            detail.starts_with(&format!(
+                "the grammar gave no history at seed {seed}: the strategy panicked: the text is too short for"
+            )),
+            "{name}: {detail}"
+        );
+    }
+    assert_eq!(
+        unit(&units, "random seed").replay.as_deref(),
+        Some("PROPTEST_RNG_SEED=11 cargo test -p pkg -- --exact oracles::doubling")
+    );
+    assert_eq!(unit(&units, "fixed: seven").outcome, Outcome::Pass);
+}
+
+hosted!(grammar_panics_below_5, {
+    let mut property = doubling_property(|x| x + 1);
+    property.histories = Histories::generated((0u32..1000).prop_map(|number| {
+        assert!(number >= 5, "no history below 5");
+        number
+    }))
+    .fixed_seeds(&[1])
+    .fixed("seven", 7, &[]);
+
+    off_by_one(property)
+});
+
+#[test]
+fn a_panic_of_the_grammar_while_it_shrinks_keeps_the_law_that_failed() {
+    let units = units("grammar_panics_below_5", &[]);
+    let random = unit(&units, "random seed");
+
+    assert_eq!(random.outcome.law(), Some("doubles"));
+    assert!(random.history.is_some());
 }

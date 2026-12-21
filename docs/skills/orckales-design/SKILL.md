@@ -247,7 +247,7 @@ Find the kind of work, and produce its evidence:
 
 A refactor that needs a changed law, check, or history is not a pure refactor. Treat the law change first (step 1). Compare two gap runs by function and change, not by mutant id. An id holds the mutant's line, so it changes when code moves.
 
-**To fix a defect,** work oracle first:
+**To fix a defect,** work oracle first. RED and GREEN count only from a target directory that no other checkout writes to. When Git worktrees share one, for example through `CARGO_TARGET_DIR`, cargo can run the test binary of the other worktree. If they share one here, first set `CARGO_TARGET_DIR` to a directory of this worktree.
 
 1. Run the extended oracle on **unchanged** production: `cargo test -p <package> -- --exact <test>`. It must fail on the defect with a `failure: law "<name>"` line under the adopted law. This is RED. Keep the output with its `replay:` line. Any other `failure:` line is not RED. A calibration failure, a reach failure, a model crash, or a framework error is the oracle's own setup, so fix the oracle first. The exception is a calibration that fails with `the history fails before the wrong answer is planted, with law "<name>"` under the adopted law: its history is one that the defect breaks, and it passes after the fix. A driver crash means the driver or production panicked where no law judged it. If production panicked on a legal history, record the panic with `caught`, and let the law that forbids it give the verdict.
 2. Change production, and rerun the oracle after each attempt. It also shows when an attempt breaks a neighboring law.

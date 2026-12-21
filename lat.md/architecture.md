@@ -55,6 +55,8 @@ For one history, [[crates/orckales-core/src/run/judge.rs#Judge]] opens the ambie
 
 A [[crates/orckales-core/src/sequence.rs#Sequence]] written by hand that breaks a precondition of its state machine refuses every read with a panic and leaves a note for the thread. The method `judge_with` of [[crates/orckales-core/src/run/judge.rs#Judge]] takes that note and fails the history with a framework error, whatever the driver and the check did.
 
+A panic of the strategy is no verdict either. The method `campaign` and the function `sample` of [[crates/orckales-core/src/run/units.rs]] catch it and fail the unit with a framework error that names the seed. When a history failed first and the strategy panics while proptest shrinks it, that first failure stays the failure.
+
 ### The gap check
 
 The function [[crates/orckales-cli/src/gaps/mod.rs#run]] runs the steps of a gap check in this order.
