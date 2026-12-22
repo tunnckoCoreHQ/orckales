@@ -3,31 +3,29 @@ name: CI
 # CI of the Orckales workspace, on Depot CI. It runs for a pull request and
 # for the merge queue of master.
 #
-#   check    fmt and clippy on the workspace and on the fixtures, then a
-#            publish dry run of the two published crates.
-#   test     two parts, each on a machine of its own: every test, which
+#   scope    finds the release PR, which runs none of the jobs below. GitHub
+#            counts a skipped required job as passed.
+#   check    fmt and clippy on the workspace and on the fixtures, the check of
+#            lat.md, then a publish dry run of the two published crates.
+#   test     two jobs, each on a machine of its own: every test, which
 #            includes the gap check on the fixtures, and the gap check on
 #            the demo, which must find no gap.
 #   lints    the oracle lints: their own tests on their nightly toolchain,
 #            then `cargo orckales lint` through the real binary.
-#   site     the check of lat.md, the build of the docs site, and its deploy.
 #
-# The workflow release.yml calls this one on a push to master, so a release
-# waits for these jobs on its own commit.
+# The queue tests the commit that lands, so no check runs again on master.
+# The workflow site.yml builds the site of a pull request.
 #
-# Four caches keep the jobs fast. sccache keeps every compiled crate in
-# Depot Cache, shared by all jobs and branches. rust-cache keeps the registry
-# and the dependencies in `target`, saved by runs outside pull requests. The
-# tools and the nightly toolchain of the lints have a cache keyed by their
-# versions. The build that dylint makes of the lints has a cache keyed by the
-# lockfiles and by that toolchain.
+# A pull request and the queue read only the caches of their own branch and of
+# master, and master runs no check. So the speed comes from sccache, which
+# keeps every compiled crate in Depot Cache for all jobs and branches. The
+# cargo tools are downloaded as binaries. rust-cache keeps the registry and
+# `target` between the pushes of one pull request.
 
 on:
   pull_request:
   # The merge queue of master checks each group before it lands.
   merge_group:
-  # release.yml calls this workflow before it publishes.
-  workflow_call:
   workflow_dispatch:
 
 concurrency:
@@ -42,7 +40,38 @@ env:
   FIXTURES: weak outside scoped calls authored unreached
 
 jobs:
+  # The release PR is the one that the bot of Depot opened from the branch
+  # `release/master` of this repo. A title or a branch name alone does not
+  # count. The queue names only the number of the pull request, and the author
+  # of its commit is the person who queued it, so the job asks GitHub.
+  scope:
+    runs-on: depot-ubuntu-24.04
+    permissions:
+      pull-requests: read
+    outputs:
+      release: ${{ steps.pr.outputs.release }}
+    steps:
+      - id: pr
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          if [ -z "$PR" ]; then
+            PR=$(sed -E 's|^refs/heads/gh-readonly-queue/master/pr-([0-9]+)-[0-9a-f]+$|\1|' <<< "$QUEUE_REF")
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '"release=\(
+            .user.login == "depot-code-access[bot]"
+            and .head.ref == "release/master"
+            and .head.repo.full_name == .base.repo.full_name)"' | tee -a "$GITHUB_OUTPUT"
+
+  # A job below also runs when the job scope fails, because a skipped job
+  # passes. The two test jobs are not a matrix, because a skipped matrix does
+  # not report the names that the branch rules require.
   check:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release != 'true' }}
     runs-on: depot-ubuntu-24.04-4
     steps:
       - uses: actions/checkout@v7
@@ -82,53 +111,63 @@ jobs:
             done
           done
           exit $status
+      - uses: ./.depot/actions/setup-site
+      - name: Check the knowledge base
+        working-directory: site
+        run: pnpm lat
       - name: Drop the copies of the workspace crates that cargo caches by version
         run: |
           rm -rf "${CARGO_HOME:-$HOME/.cargo}"/registry/src/-*/orckales-*
           cargo clean --workspace
       - run: cargo publish --workspace --dry-run
 
-  test:
-    name: test (${{ matrix.part }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - part: tests
-            runner: depot-ubuntu-24.04-16
-          - part: demo
-            runner: depot-ubuntu-24.04-8
-    runs-on: ${{ matrix.runner }}
+  test-tests:
+    name: test (tests)
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release != 'true' }}
+    runs-on: depot-ubuntu-24.04-16
     steps:
       - uses: actions/checkout@v7
       - uses: ./.depot/actions/setup
         with:
-          cache: ${{ matrix.part }}
-          tools: cargo-mutants@27.1.0 cargo-llvm-cov@0.9.4
+          cache: tests
+          tools: cargo-mutants@27.1.0,cargo-llvm-cov@0.9.4
       # The setup action turns incremental builds off, because sccache cannot
       # keep them. It cannot keep the build of a mutant either: cargo-mutants
-      # builds each one in a new copy of the package. The two steps below turn
-      # incremental builds on again, which makes the build of a mutant three
-      # times as fast.
-      - if: matrix.part == 'tests'
+      # builds each one in a new copy of the package. This step and the gap
+      # check of the demo turn incremental builds on again, which makes the
+      # build of a mutant three times as fast.
+      - run: cargo test
         env:
           CARGO_INCREMENTAL: 1
           SCCACHE_ALLOW_INCREMENTAL: 1
-        run: cargo test
-      - if: matrix.part == 'demo'
-        name: Gap check of the demo
+
+  test-demo:
+    name: test (demo)
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release != 'true' }}
+    runs-on: depot-ubuntu-24.04-8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.depot/actions/setup
+        with:
+          cache: demo
+          tools: cargo-mutants@27.1.0,cargo-llvm-cov@0.9.4
+      - name: Gap check of the demo
         env:
           CARGO_INCREMENTAL: 1
           SCCACHE_ALLOW_INCREMENTAL: 1
         run: cargo run -p orckales-cli -- orckales gaps -p orckales-demo --deny-gaps
       - uses: actions/upload-artifact@v7
-        if: always() && matrix.part == 'demo'
+        if: always()
         with:
           name: gaps-of-the-demo
           path: target/orckales/orckales-demo/summary.md
           if-no-files-found: ignore
 
   lints:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release != 'true' }}
     runs-on: depot-ubuntu-24.04-4
     steps:
       - uses: actions/checkout@v7
@@ -142,7 +181,7 @@ jobs:
       - uses: ./.depot/actions/setup
         with:
           cache: lints
-          tools: cargo-dylint@6.4.0 dylint-link@6.4.0
+          tools: cargo-dylint@6.4.0,dylint-link@6.4.0
           workspaces: crates/orckales-lints -> target
       # dylint builds the lints under `target/dylint`, which rust-cache
       # removes when it saves.
@@ -161,72 +200,3 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: cargo test -p orckales-cli --test lint -- --ignored
 
-  # The docs site, in `site`. The job checks the knowledge base in `lat.md`,
-  # builds the site from `docs`, and deploys it to Cloudflare: a preview for a
-  # pull request, and production for a push to master. A pull request from a
-  # fork gets no secret, so its job builds the site and skips the deploy.
-  # After a preview deploy, the job writes the preview URL in one comment on
-  # the pull request. preview-cleanup.yml deletes the preview when the pull
-  # request closes.
-  #
-  # Two caches keep the job fast: the pnpm store, keyed on the lockfile, and
-  # the render cache of Blume, keyed on what the site is built from.
-  site:
-    runs-on: depot-ubuntu-24.04-4
-    permissions:
-      contents: read
-      pull-requests: write
-    defaults:
-      run:
-        working-directory: site
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6.1.1
-        with:
-          package_json_file: site/package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: site/.node-version
-          cache: pnpm
-          cache-dependency-path: site/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/cache@v6
-        with:
-          path: |
-            site/.blume/.cache
-            site/node_modules/.cache/blume
-          key: blume-${{ hashFiles('site/pnpm-lock.yaml') }}-${{ hashFiles('docs/**', 'site/blume.config.ts', 'site/pages/**', 'site/public/**') }}
-          restore-keys: |
-            blume-${{ hashFiles('site/pnpm-lock.yaml') }}-
-      - name: Check the knowledge base
-        run: pnpm lat
-      - run: pnpm build
-      # `cf previews deploy` prints a JSON object with the URLs of the preview
-      # and of this deployment, between other build output.
-      - name: Deploy a preview
-        id: preview
-        if: github.event_name == 'pull_request' && env.CLOUDFLARE_API_TOKEN != ''
-        run: |
-          set -o pipefail
-          pnpm exec cf previews deploy --preview-name "pr-${{ github.event.pull_request.number }}" 2>&1 | tee "$RUNNER_TEMP/preview.log"
-          sed -n '/^{$/,/^}$/p' "$RUNNER_TEMP/preview.log" > "$RUNNER_TEMP/preview.json"
-          url=$(jq -er '.preview_urls[0]' "$RUNNER_TEMP/preview.json")
-          deployment=$(jq -er '.deployment_urls[0]' "$RUNNER_TEMP/preview.json")
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "deployment=$deployment" >> "$GITHUB_OUTPUT"
-      - name: Comment the preview URL
-        if: steps.preview.outcome == 'success'
-        uses: ./.depot/actions/preview-comment
-        with:
-          message: |
-            **Site preview:** ${{ steps.preview.outputs.url }}
-
-            This commit (${{ github.event.pull_request.head.sha }}): ${{ steps.preview.outputs.deployment }}
-
-            The preview follows each push, and CI deletes it when this pull request closes.
-      - name: Deploy to production
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: pnpm exec cf deploy

@@ -35,7 +35,7 @@ Use the same version of `orckales-cli` and `orckales-core`. The gap check refuse
 
 ## A nightly
 
-A merge to `master` that changes the crates publishes a nightly, a prerelease such as `0.2.0-nightly.20261209.40`. Cargo picks a nightly only by its exact version.
+A merge to `master` that changes the crates publishes a nightly, a prerelease such as `0.2.0-nightly.20261209.40`. The docs of `master` are at https://nightly.orckales.wgw.lol, and https://orckales.wgw.lol has the docs of the latest release. Cargo picks a nightly only by its exact version.
 
 ```sh
 cargo install --locked orckales-cli --version 0.2.0-nightly.20261209.40

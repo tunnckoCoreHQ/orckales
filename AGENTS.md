@@ -39,4 +39,4 @@ pnpm build
 - The example in `examples/demo` has no gap, and CI fails when it gets one. A change to the runtime or to the gap check keeps it at zero gaps.
 - The fixture in `crates/orckales-cli/tests/fixtures/weak` is weak on purpose. Do not strengthen its oracles.
 - A pull request that changes what a user gets adds a changeset: one file in `.sampo/changesets/` that names every published crate. The section "Release" of `lat.md/development.md` gives the format and says how a release happens.
-- Never approve or merge the release pull request from `release/master`, because its merge publishes to crates.io. Only the user does.
+- Never merge the release pull request from `release/master`, because its merge publishes to crates.io and deploys the site. CI approves it, and only the user merges it.
