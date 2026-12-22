@@ -106,8 +106,8 @@ The domain itself changes only with a release. A merge to `master` goes to `nigh
 
 | Event | What runs |
 | --- | --- |
-| A pull request that changes `docs` or `site` opens or gets a push | The workflow [[.depot/workflows/site.yml]] runs `cf previews deploy --preview-name pr-<number>`. The preview has the address `pr-<number>.orckales.wgw.lol`. The job writes that address, and the address of the deployment of the commit, in one comment on the pull request. |
-| Such a pull request closes or merges | The workflow [[.depot/workflows/preview-cleanup.yml]] runs `cf previews delete pr-<number>` and marks the comment as deleted. |
+| A pull request that changes `docs` or `site` opens or gets a push | The workflow [[.depot/workflows/preview.yml]] waits for the checks of [[.depot/workflows/ci.yml]], then runs `cf previews deploy --preview-name pr-<number>`. The preview has the address `pr-<number>.orckales.wgw.lol`. The job writes that address, and the address of the deployment of the commit, in one comment on the pull request. |
+| Such a pull request closes or merges | The same job runs `cf previews delete pr-<number>` and marks the comment as deleted. |
 | A normal merge to `master` | The job `nightly site` of [[.depot/workflows/release.yml]] runs `cf previews deploy --preview-name nightly`. The nightly site is a preview that nothing deletes. |
 | The merge of the release PR | The job `prod site` of the same workflow runs `cf deploy`, which puts the new version on `orckales.wgw.lol`. |
 
@@ -119,9 +119,11 @@ A preview upload uses the domains that exist on the Worker and does not apply th
 
 Cloudflare does not add `X-Robots-Tag: noindex` to a preview on a custom domain, so a Transform Rule adds it. Each page of a preview also has the canonical URL of its page in production, because `deployment.site` in the Blume config is `https://orckales.wgw.lol`.
 
-A pull request that closes before the preview deployed has no preview. The delete then gets the error 10025, `Preview not found`, and the job passes.
+A pull request that closes before its checks passed has no preview. The delete then gets the error 10025, `Preview not found`, and the job passes.
 
-The delete runs in a workflow of its own, because Depot CI posts one check for each job of a run. It checks out the default branch, because the branch of a closed pull request can be gone. Its concurrency group is the group of the site run of the same pull request, so a run in progress stops and cannot deploy the preview again after the delete.
+The job of the preview waits in its first step, because `needs` cannot name a job of another workflow. The step reads the check runs of the commit until each check in its list passed, and it fails when one did not. A new job of [[.depot/workflows/ci.yml]] joins that list.
+
+The delete checks out the default branch, because the branch of a closed pull request can be gone. A push and a close stop the run before them, so an older run cannot deploy the preview again after the delete.
 
 The site jobs have two caches. The first is the pnpm store, keyed on `site/pnpm-lock.yaml`. The second is the render cache of Blume, in `site/.blume/.cache` and `site/node_modules/.cache/blume`. Its key is a hash of `docs`, the config, the pages, and `site/public`.
 

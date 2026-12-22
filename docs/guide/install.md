@@ -35,11 +35,20 @@ Use the same version of `orckales-cli` and `orckales-core`. The gap check refuse
 
 ## A nightly
 
-A merge to `master` that changes the crates publishes a nightly, a prerelease such as `0.2.0-nightly.20261209.40`. The docs of `master` are at https://nightly.orckales.wgw.lol, and https://orckales.wgw.lol has the docs of the latest release. Cargo picks a nightly only by its exact version.
+A merge to `master` that adds a changeset publishes a nightly, a prerelease such as `0.2.0-nightly.20261209.40`. The docs of `master` are at https://nightly.orckales.wgw.lol, and https://orckales.wgw.lol has the docs of the latest release. Cargo picks a nightly only by its exact version.
 
 ```sh
 cargo install --locked orckales-cli --version 0.2.0-nightly.20261209.40
 ```
+
+The release [Nightly](https://github.com/tunnckoCoreHQ/orckales/releases/tag/nightly) names the newest version, and has the binary of the subcommand for Linux on x86_64 and arm64. This command puts it in `~/.local/bin`:
+
+```sh
+curl -fsSL "https://github.com/tunnckoCoreHQ/orckales/releases/download/nightly/cargo-orckales-$(uname -m)-unknown-linux-gnu.tar.gz" \
+  | tar -xz -C ~/.local/bin cargo-orckales
+```
+
+The library of a nightly needs the exact version too:
 
 ```toml
 [dev-dependencies]
