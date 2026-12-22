@@ -118,7 +118,7 @@ The release PR is the one that the bot `depot-code-access[bot]` opened from the 
 
 The two test jobs are not a matrix, because a skipped matrix does not report `ci / test (tests)` and `ci / test (demo)`, which the branch rules require. Depot CI names each check `<workflow> / <job>`, so a new name of a workflow or a job changes the names in the rules too.
 
-The preview of the site is not a job of this workflow, because a skipped job shows on the pull request. The workflow [[.depot/workflows/preview.yml]] runs only for a change to `docs` or `site`, so no other pull request lists it, and a release PR does not either. It is not required.
+The preview of the site is not a job of this workflow, because a skipped job shows on the pull request. The workflow [[.depot/workflows/preview.yml]] runs only for a change to what the site shows, so no other pull request lists it, and a release PR does not either. It is not required.
 
 ### The cache of the checks
 

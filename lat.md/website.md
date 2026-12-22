@@ -102,18 +102,18 @@ Blume writes the copy of a page next to it, as `<path>.md`. A Markdown request f
 
 ## Deploy
 
-The domain itself changes only with a release. A merge to `master` goes to `nightly.orckales.wgw.lol`, and a pull request that changes `docs` or `site` gets a preview of its own.
+The domain itself changes only with a release. A merge to `master` goes to `nightly.orckales.wgw.lol`, and a pull request that changes what the site shows gets a preview of its own.
 
 | Event | What runs |
 | --- | --- |
-| A pull request that changes `docs` or `site` opens or gets a push | The workflow [[.depot/workflows/preview.yml]] waits for the checks of [[.depot/workflows/ci.yml]], then runs `cf previews deploy --preview-name pr-<number>`. The preview has the address `pr-<number>.orckales.wgw.lol`. The job writes that address, and the address of the deployment of the commit, in one comment on the pull request. |
+| A pull request that changes what the site shows opens or gets a push | The workflow [[.depot/workflows/preview.yml]] waits for the checks of [[.depot/workflows/ci.yml]], then runs `cf previews deploy --prebuilt --preview-name pr-<number>`. The preview has the address `pr-<number>.orckales.wgw.lol`. The job writes that address, and the address of the deployment of the commit, in one comment on the pull request. |
 | Such a pull request closes or merges | The same job runs `cf previews delete pr-<number>` and marks the comment as deleted. |
-| A normal merge to `master` | The job `nightly site` of [[.depot/workflows/release.yml]] runs `cf previews deploy --preview-name nightly`. The nightly site is a preview that nothing deletes. |
-| The merge of the release PR | The job `prod site` of the same workflow runs `cf deploy`, which puts the new version on `orckales.wgw.lol`. |
+| A normal merge to `master` | The job `nightly site` of [[.depot/workflows/release.yml]] runs `cf previews deploy --prebuilt --preview-name nightly`. The nightly site is a preview that nothing deletes. |
+| The merge of the release PR | The job `prod site` of the same workflow runs `cf deploy --prebuilt`, which puts the new version on `orckales.wgw.lol`. |
 
-Everything that the site shows is in those two folders. Any other pull request gets no preview and no comment about one, and neither does a release PR. The job `check` of [[.depot/workflows/ci.yml]] runs `pnpm lat`.
+What the site shows comes from `docs`, `site`, the script [[.depot/version.sh]], and the action `build-site`. Any other pull request gets no preview and no comment about one, and neither does a release PR. The job `check` of [[.depot/workflows/ci.yml]] runs `pnpm lat`.
 
-Both commands of `cf` run the Vite build themselves, after `pnpm build`.
+The action `build-site` runs `pnpm build`, adds `/version.json`, and runs `cf build`. The variable `CLOUDFLARE_PREVIEW_BUILD` is `true` for a preview and for nightly, because `cf previews deploy` refuses a production build. With `--prebuilt`, the step that deploys uploads that output and builds nothing.
 
 A preview upload uses the domains that exist on the Worker and does not apply the domains of the config. Only `cf deploy` applies them. The setting `previews: true` makes Cloudflare create the wildcard DNS record and certificate `*.orckales.wgw.lol`.
 
@@ -127,9 +127,24 @@ The delete checks out the default branch, because the branch of a closed pull re
 
 The site jobs have two caches. The first is the pnpm store, keyed on `site/pnpm-lock.yaml`. The second is the render cache of Blume, in `site/.blume/.cache` and `site/node_modules/.cache/blume`. Its key is a hash of `docs`, the config, the pages, and `site/public`.
 
+### version.json
+
+Every deploy serves the static file `/version.json`, which names the commit that it shows. The script [[.depot/version.sh]] writes it into `dist` after `pnpm build`, with the header `Cache-Control: no-store`.
+
+| Field | Value |
+| --- | --- |
+| `commit` | The full SHA. In a preview it is the head of the pull request, not the merge commit that CI checks out. |
+| `source` | The tree of that commit on GitHub. |
+| `channel` | `preview`, `nightly`, or `prod`. |
+| `version` | The version that the push publishes. It is `null` in a preview, and on a nightly that publishes none. |
+| `pr` | The number of the pull request in a preview, else `null`. |
+| `built_at` | The time of the build, in UTC. |
+
+After each deploy, the job reads the file from the public address for up to a minute. It fails when the file does not name the commit that it deployed. A local `pnpm build` writes no such file.
+
 ### Secrets
 
-The jobs read two Depot CI secrets of the repository, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+The jobs read two Depot CI secrets of the repository, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Only the step that deploys or deletes has them in its `env`. The install, the build, and every other step do not.
 
 The token is an account-owned API token with two permissions: `Individual Workers Editor` on the Worker `orckales-site`, and `Workers Routes Write` on the zone `wgw.lol`. It cannot create a Worker and it cannot change another Worker. A pull request from a fork gets no secret, so its job builds the site and skips the deploy, and the cleanup skips it.
 
