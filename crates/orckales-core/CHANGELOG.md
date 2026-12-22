@@ -1,5 +1,12 @@
 # orckales-core
 
+## 0.1.3 — 2026-12-22
+
+### Patch changes
+
+- [7cd6358](https://github.com/tunnckoCoreHQ/orckales/commit/7cd63589eb3edea693f9a883c828ad43aecbf6fa) A panic of a history strategy is now a framework error of its unit, with the seed and the message of the panic. Before, it ended the whole property and looked like a broken law. The command `cargo orckales lint` without `-p` now lints every package of the workspace. Before, a root `Cargo.toml` with a package of its own hid the oracle files of the other members. The design skill says why RED and GREEN need a target directory that no other checkout writes to. The explore skill says in which order to explore several spots, and how to treat a standard that only the code follows. — Thanks @tunnckoCore!
+- [1bc44e9](https://github.com/tunnckoCoreHQ/orckales/commit/1bc44e9aa6a1d59131ec8fda6673de01057e7f49) The docs of `master` are at https://nightly.orckales.wgw.lol, so the docs of a nightly match its crates. The site https://orckales.wgw.lol now changes only with a release. — Thanks @tunnckoCore!
+
 ## 0.1.2 — 2026-12-21
 
 ### Patch changes
