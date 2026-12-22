@@ -53,3 +53,4 @@ fn rejects_arguments_of_gaps(error: &clap::Error) -> bool {
 
     for_gaps && !is_help_or_version
 }
+// Test of the PR checks. Not for merge.
