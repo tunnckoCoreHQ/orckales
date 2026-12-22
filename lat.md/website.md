@@ -102,16 +102,16 @@ Blume writes the copy of a page next to it, as `<path>.md`. A Markdown request f
 
 ## Deploy
 
-The domain itself changes only with a release. A merge to `master` goes to `nightly.orckales.wgw.lol`, and a pull request gets a preview of its own.
+The domain itself changes only with a release. A merge to `master` goes to `nightly.orckales.wgw.lol`, and a pull request that changes `docs` or `site` gets a preview of its own.
 
 | Event | What runs |
 | --- | --- |
-| A pull request opens or gets a push | The workflow [[.depot/workflows/site.yml]] runs `cf previews deploy --preview-name pr-<number>`. The preview has the address `pr-<number>.orckales.wgw.lol`. The job writes that address, and the address of the deployment of the commit, in one comment on the pull request. |
-| A pull request closes or merges | The workflow [[.depot/workflows/preview-cleanup.yml]] runs `cf previews delete pr-<number>` and marks the comment as deleted. |
+| A pull request that changes `docs` or `site` opens or gets a push | The workflow [[.depot/workflows/site.yml]] runs `cf previews deploy --preview-name pr-<number>`. The preview has the address `pr-<number>.orckales.wgw.lol`. The job writes that address, and the address of the deployment of the commit, in one comment on the pull request. |
+| Such a pull request closes or merges | The workflow [[.depot/workflows/preview-cleanup.yml]] runs `cf previews delete pr-<number>` and marks the comment as deleted. |
 | A normal merge to `master` | The job `nightly site` of [[.depot/workflows/release.yml]] runs `cf previews deploy --preview-name nightly`. The nightly site is a preview that nothing deletes. |
 | The merge of the release PR | The job `prod site` of the same workflow runs `cf deploy`, which puts the new version on `orckales.wgw.lol`. |
 
-A pull request that changes only files of a release, such as `Cargo.lock`, gets no preview, because none of them changes the site. The job `check` of [[.depot/workflows/ci.yml]] runs `pnpm lat`.
+Everything that the site shows is in those two folders. Any other pull request gets no preview and no comment about one, and neither does a release PR. The job `check` of [[.depot/workflows/ci.yml]] runs `pnpm lat`.
 
 Both commands of `cf` run the Vite build themselves, after `pnpm build`.
 
