@@ -1,6 +1,7 @@
 name: CI
 
-# CI of the Orckales workspace, on Depot CI.
+# CI of the Orckales workspace, on Depot CI. It runs for a pull request, for
+# the merge queue of master, and for a push to master.
 #
 #   check    fmt and clippy on the workspace and on the fixtures, then a
 #            publish dry run of the two published crates.
@@ -36,6 +37,8 @@ on:
   push:
     branches: [master]
   pull_request:
+  # The merge queue of master checks each group before it lands.
+  merge_group:
   workflow_dispatch:
 
 concurrency:
@@ -264,7 +267,7 @@ jobs:
       - uses: ./.depot/actions/setup
         with:
           cache: binaries
-          tools: sampo@0.26.0
+          tools: sampo@0.28.0
       - if: needs.plan.outputs.channel == 'nightly'
         uses: ./.depot/actions/nightly-version
       - run: cargo build --release -p orckales-cli
@@ -305,12 +308,15 @@ jobs:
         name: Package the crates
         run: cargo package -p orckales-core -p orckales-cli --no-verify
       - id: sampo
-        uses: bruits/sampo/crates/sampo-github-action@cargo-sampo-github-action-v0.23.1
+        uses: bruits/sampo/crates/sampo-github-action@cargo-sampo-github-action-v0.25.0
         with:
           cargo-token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
           create-github-release: orckales-cli
           pr-branch: release/master
           pr-title: "chore: release orckales"
+          # GitHub creates the release commit and signs it, because `master` takes
+          # only signed commits.
+          commit-via-api: true
           release-assets: |
             ${{ runner.temp }}/assets/*
             target/package/orckales-core-{{version}}.crate
@@ -318,18 +324,32 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
       # Sampo makes the release branch again from master on every run, with
-      # one commit, and pushes it with force. It leaves the local branch and
-      # its git identity in the checkout.
+      # one commit. It leaves the local branch in the checkout, with the same
+      # files as the commit on GitHub. The second commit also goes through the
+      # API, so GitHub signs it.
       - if: steps.sampo.outputs.released == 'true'
         name: Update the lockfiles of the fixtures on the release branch
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           git checkout release/master
           for fixture in $FIXTURES; do
             cargo update --manifest-path "crates/orckales-cli/tests/fixtures/$fixture/Cargo.toml" orckales-core
           done
           if ! git diff --quiet; then
-            git commit -q -am "chore(release): update the lockfiles of the fixtures"
-            git push origin release/master
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release/master" --jq .object.sha)
+            git diff --name-only | while read -r path; do
+              jq -n --arg path "$path" --rawfile text "$path" '{path: $path, contents: ($text | @base64)}'
+            done | jq -s --arg repo "$GITHUB_REPOSITORY" --arg head "$head" '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: {input: {
+                branch: {repositoryNameWithOwner: $repo, branchName: "release/master"},
+                expectedHeadOid: $head,
+                message: {headline: "chore(release): update the lockfiles of the fixtures"},
+                fileChanges: {additions: .}
+              }}
+            }' | gh api graphql --input -
           fi
       # Sampo has no input for the title of a GitHub release. The asset
       # `badge.json` feeds the stable badge of the README through badgen.
@@ -359,7 +379,7 @@ jobs:
       - uses: ./.depot/actions/setup
         with:
           cache: nightly
-          tools: sampo@0.26.0
+          tools: sampo@0.28.0
       - id: version
         uses: ./.depot/actions/nightly-version
       - uses: actions/download-artifact@v8

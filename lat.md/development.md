@@ -13,7 +13,7 @@ The Rust tools build and test the crates. Node and pnpm build the site and check
 | cargo-llvm-cov 0.9.4 | `cargo test`, because the same tests assert the class `unreached`, which the gap check gives only with coverage. | `cargo install --locked cargo-llvm-cov@0.9.4` |
 | llvm-tools-preview | cargo-llvm-cov. It is a rustup component, and `rust-toolchain.toml` lists it. | `rustup component add llvm-tools-preview` |
 | cargo-dylint and dylint-link 6.4.0 | The lints only. | `cargo install --locked cargo-dylint@6.4.0 dylint-link@6.4.0` |
-| sampo 0.26.0 | Adding a changeset with `sampo add`. A changeset is also a file you can write by hand. | `cargo install --locked sampo@0.26.0` |
+| sampo 0.28.0 | Adding a changeset with `sampo add`. A changeset is also a file you can write by hand. | `cargo install --locked sampo@0.28.0` |
 | Node and pnpm | The site and `lat-core check`. The file [[site/.node-version]] pins Node, and [[site/package.json]] pins pnpm. | https://nodejs.org and https://pnpm.io |
 
 The gap check and its tests run on Unix only. They use process groups and signals.
@@ -100,6 +100,14 @@ The pages in `lat.md/` follow the lat.md format, and `lat-core check` enforces i
 - Each folder has an index page with its own name that lists its pages: [[lat]] for the vault and [[adr]] for the decisions.
 - A page says what the code does now. It has no change log.
 
+## Merging
+
+The branch `master` has a merge queue, and the repo has auto-merge. A PR enters the queue when the other account of the org approved it and its required checks pass.
+
+The queue runs the jobs of [[.depot/workflows/ci.yml]] again on top of `master` through the trigger `merge_group`, then lands the PR. So a PR needs no rebase before it enters.
+
+The label "do not merge" holds a PR. While it is there, the required job `label` of [[.depot/workflows/hold.yml]] fails. Without it, that job is skipped, which GitHub counts as passed. A label on a PR that is already in the queue comes too late.
+
 ## Release
 
 [Sampo](https://github.com/bruits/sampo) versions the two published crates, `orckales-core` and `orckales-cli`, as one group: they always have the same version.
@@ -109,7 +117,7 @@ The file [[.sampo/config.toml]] holds the setup. The demo is not published.
 1. A PR that changes what users get adds a changeset: run `sampo add`, or write a file in `.sampo/changesets/` that names `cargo/orckales-core` and `cargo/orckales-cli` with `patch`, `minor`, or `major`, and a line for the changelog.
 2. When a push to `master` adds a changeset, the job `nightly` publishes both crates as `<version>-nightly.<date>.<count>`, for example `0.1.0-nightly.20261209.27`. The part `<version>` is the version of the release PR, `<date>` is the UTC date of the commit as `YYYYMMDD`, and `<count>` is the number of commits. The job pushes the tag `v<version>-nightly.<date>.<count>`, which has no GitHub release. Cargo takes a nightly only by its exact version.
 3. The job `nightly` then moves the tag `nightly` to the commit of that nightly and replaces the GitHub prerelease "Nightly" on it. The repository has one such prerelease, and it holds the last nightly. Its notes give the install command, the dependency line for `orckales-core`, the commit, and the changelog.
-4. On every push to `master`, the job `release` opens or updates the release PR, "chore: release orckales", from the branch `release/master`. That PR sets the version and writes the `CHANGELOG.md` of each crate. Sampo makes the branch again from `master` on each run, with one commit, and pushes it with force. The job then adds a second commit, which updates `orckales-core` in the `Cargo.lock` of each fixture.
+4. On every push to `master`, the job `release` opens or updates the release PR, "chore: release orckales", from the branch `release/master`. That PR sets the version and writes the `CHANGELOG.md` of each crate. Sampo makes the branch again from `master` on each run, with one commit. The job then adds a second commit, which updates `orckales-core` in the `Cargo.lock` of each fixture. Both commits go through the GitHub API, which signs them, because `master` takes only signed commits.
 5. A merge of the release PR removes the last changesets. The job `release` then publishes both crates to crates.io, pushes the tags `v<version>` and `orckales-core-v<version>`, and creates the GitHub release `orckales v<version>`, marked as the latest.
 
 The stable release and the prerelease "Nightly" have the same four assets: `cargo-orckales-x86_64-unknown-linux-gnu.tar.gz`, `cargo-orckales-aarch64-unknown-linux-gnu.tar.gz`, and the `.crate` file of each crate from `cargo package`. The job `binaries` builds each binary on a sandbox of its own architecture. The job `plan` lets it run only on a push that publishes: one that adds a changeset, or one that removes the last changesets.
