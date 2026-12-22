@@ -19,7 +19,7 @@ Orckales is written in Rust and builds on four existing Rust tools. The site is 
 | Command line | `clap` 4 |
 | Docs site | Blume 2, built with pnpm and Node, served as Workers Static Assets on Cloudflare. See [[website]] |
 | Knowledge base | lat.md, checked with `lat-core check` |
-| CI | Depot CI on Linux, [[.depot/workflows/ci.yml]] |
+| CI | Depot CI on Linux, [[.depot/workflows/ci.yml]] and [[.depot/workflows/release.yml]] |
 
 ## Architecture style
 

@@ -104,7 +104,8 @@ orckales/
 ├── .sampo/                         # The Sampo setup, `config.toml`, and the pending changesets
 ├── .github/assets/                 # The hero of the README and the social preview of the repository, both screenshots of the landing page
 └── .depot/
-    ├── workflows/ci.yml            # CI
+    ├── workflows/ci.yml            # The checks of a pull request and of the merge queue, and the site
+    ├── workflows/release.yml       # The nightly and the release, on a push to `master`
     ├── workflows/preview-cleanup.yml  # Deletes the preview of the site when its pull request closes
     └── actions/setup/              # The toolchain, sccache, cargo tools, and rust-cache of a CI job
 ```

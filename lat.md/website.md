@@ -108,7 +108,7 @@ The job `site` of [[.depot/workflows/ci.yml]] deploys the site. No release of th
 | --- | --- |
 | A pull request opens or gets a push | The job `site` runs `cf previews deploy --preview-name pr-<number>`. The preview has the address `pr-<number>.orckales.wgw.lol`. The job writes that address, and the address of the deployment of the commit, in one comment on the pull request. |
 | A pull request closes or merges | The workflow [[.depot/workflows/preview-cleanup.yml]] runs `cf previews delete pr-<number>` and marks the comment as deleted. No job of CI runs. |
-| A push to `master` | The job `site` runs `cf deploy`, which puts the new version on `orckales.wgw.lol`. |
+| A push to `master` | The workflow [[.depot/workflows/release.yml]] calls `ci.yml`, whose job `site` runs `cf deploy`, which puts the new version on `orckales.wgw.lol`. |
 
 Before a deploy, the job runs `pnpm lat` and `pnpm build`. Both commands of `cf` run the Vite build themselves.
 
