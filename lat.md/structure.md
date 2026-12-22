@@ -108,8 +108,10 @@ orckales/
     ├── workflows/preview.yml       # The preview of the site for a pull request: deploys it, updates it, deletes it on close
     ├── workflows/release.yml       # The nightly or the release, on a push to `master`
     ├── plan.sh                     # Tells a push that ships a nightly from the merge of the release PR
+    ├── version.sh                  # Writes the `/version.json` of a deploy, and checks it on the public address
     ├── actions/setup/              # The toolchain, sccache, cargo tools, and rust-cache of a CI job
     ├── actions/setup-site/         # Node, pnpm, and the packages of the site
+    ├── actions/build-site/         # Builds the site with its `/version.json`, ready to deploy
     ├── actions/publish-nightly/    # The crates, the tag, and the GitHub prerelease of a nightly
     └── actions/update-release-pr/  # Opens or updates the release PR, and approves it
 ```
