@@ -106,6 +106,8 @@ The branch `master` has a merge queue, and the repo has auto-merge. A PR enters 
 
 The queue runs the jobs of [[.depot/workflows/ci.yml]] again on top of `master` through the trigger `merge_group`, then lands the PR. So a PR needs no rebase before it enters.
 
+The workflow [[.depot/workflows/release.yml]] runs on a push to `master` only, so a PR lists none of its jobs. Its job `ci` calls `ci.yml` on the pushed commit, and the jobs `nightly` and `release` publish nothing until it passes.
+
 The label "do not merge" holds a PR. While it is there, the required job `label` of [[.depot/workflows/hold.yml]] fails. Without it, that job is skipped, which GitHub counts as passed. A label on a PR that is already in the queue comes too late.
 
 ## Release
