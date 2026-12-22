@@ -4,7 +4,7 @@ export default defineConfig({
   worker: {
     name: "orckales-site",
     compatibilityDate: "2026-12-01",
-    // A preview of a pull request is served at `pr-<number>.orckales.wgw.lol`.
+    // A preview is served at `<name>.orckales.wgw.lol`: `pr-<number>` for a pull request, and `nightly` for `master`.
     domains: [{ hostname: "orckales.wgw.lol", production: true, previews: true }],
     workersDev: false,
     previewUrls: false,

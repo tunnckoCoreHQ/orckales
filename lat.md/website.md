@@ -102,25 +102,28 @@ Blume writes the copy of a page next to it, as `<path>.md`. A Markdown request f
 
 ## Deploy
 
-The job `site` of [[.depot/workflows/ci.yml]] deploys the site. No release of the crates starts it.
+The domain itself changes only with a release. A merge to `master` goes to `nightly.orckales.wgw.lol`, and a pull request gets a preview of its own.
 
 | Event | What runs |
 | --- | --- |
-| A pull request opens or gets a push | The job `site` runs `cf previews deploy --preview-name pr-<number>`. The preview has the address `pr-<number>.orckales.wgw.lol`. The job writes that address, and the address of the deployment of the commit, in one comment on the pull request. |
-| A pull request closes or merges | The workflow [[.depot/workflows/preview-cleanup.yml]] runs `cf previews delete pr-<number>` and marks the comment as deleted. No job of CI runs. |
-| A push to `master` | The workflow [[.depot/workflows/release.yml]] calls `ci.yml`, whose job `site` runs `cf deploy`, which puts the new version on `orckales.wgw.lol`. |
+| A pull request opens or gets a push | The workflow [[.depot/workflows/site.yml]] runs `cf previews deploy --preview-name pr-<number>`. The preview has the address `pr-<number>.orckales.wgw.lol`. The job writes that address, and the address of the deployment of the commit, in one comment on the pull request. |
+| A pull request closes or merges | The workflow [[.depot/workflows/preview-cleanup.yml]] runs `cf previews delete pr-<number>` and marks the comment as deleted. |
+| A normal merge to `master` | The job `nightly site` of [[.depot/workflows/release.yml]] runs `cf previews deploy --preview-name nightly`. The nightly site is a preview that nothing deletes. |
+| The merge of the release PR | The job `prod site` of the same workflow runs `cf deploy`, which puts the new version on `orckales.wgw.lol`. |
 
-Before a deploy, the job runs `pnpm lat` and `pnpm build`. Both commands of `cf` run the Vite build themselves.
+A pull request that changes only files of a release, such as `Cargo.lock`, gets no preview, because none of them changes the site. The job `check` of [[.depot/workflows/ci.yml]] runs `pnpm lat`.
+
+Both commands of `cf` run the Vite build themselves, after `pnpm build`.
 
 A preview upload uses the domains that exist on the Worker and does not apply the domains of the config. Only `cf deploy` applies them. The setting `previews: true` makes Cloudflare create the wildcard DNS record and certificate `*.orckales.wgw.lol`.
 
 Cloudflare does not add `X-Robots-Tag: noindex` to a preview on a custom domain, so a Transform Rule adds it. Each page of a preview also has the canonical URL of its page in production, because `deployment.site` in the Blume config is `https://orckales.wgw.lol`.
 
-A pull request that closes before the job `site` deployed has no preview. The delete then gets the error 10025, `Preview not found`, and the job passes.
+A pull request that closes before the preview deployed has no preview. The delete then gets the error 10025, `Preview not found`, and the job passes.
 
-The delete runs in a workflow of its own, because Depot CI posts one check for each job of a run. It checks out the default branch, because the branch of a closed pull request can be gone. Its concurrency group is the group of the CI run of the same pull request, so a run in progress stops and cannot deploy the preview again after the delete.
+The delete runs in a workflow of its own, because Depot CI posts one check for each job of a run. It checks out the default branch, because the branch of a closed pull request can be gone. Its concurrency group is the group of the site run of the same pull request, so a run in progress stops and cannot deploy the preview again after the delete.
 
-The job `site` has two caches. The first is the pnpm store, keyed on `site/pnpm-lock.yaml`. The second is the render cache of Blume, in `site/.blume/.cache` and `site/node_modules/.cache/blume`. Its key is a hash of `docs`, the config, the pages, and `site/public`.
+The site jobs have two caches. The first is the pnpm store, keyed on `site/pnpm-lock.yaml`. The second is the render cache of Blume, in `site/.blume/.cache` and `site/node_modules/.cache/blume`. Its key is a hash of `docs`, the config, the pages, and `site/public`.
 
 ### Secrets
 

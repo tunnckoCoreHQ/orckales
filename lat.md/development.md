@@ -104,11 +104,25 @@ The pages in `lat.md/` follow the lat.md format, and `lat-core check` enforces i
 
 The branch `master` has a merge queue, and the repo has auto-merge. A PR enters the queue when the other account of the org approved it and its required checks pass.
 
-The queue runs the jobs of [[.depot/workflows/ci.yml]] again on top of `master` through the trigger `merge_group`, then lands the PR. So a PR needs no rebase before it enters.
+The queue runs the jobs of [[.depot/workflows/ci.yml]] again on top of `master` through the trigger `merge_group`, then lands the PR. So a PR needs no rebase before it enters, and no check runs again on `master`: the queue tested the same commit.
 
-The workflow [[.depot/workflows/release.yml]] runs on a push to `master` only, so a PR lists none of its jobs. Its job `ci` calls `ci.yml` on the pushed commit, and the jobs `nightly` and `release` publish nothing until it passes.
+The commit on `master` is the commit of the queue, so it lists the jobs of the queue next to the jobs of [[.depot/workflows/release.yml]].
 
 The label "do not merge" holds a PR. While it is there, the required job `label` of [[.depot/workflows/hold.yml]] fails. Without it, that job is skipped, which GitHub counts as passed. A label on a PR that is already in the queue comes too late.
+
+### The release PR runs no checks
+
+The job `scope` of [[.depot/workflows/ci.yml]] finds the release PR, on the PR and in the queue. The other jobs then skip, and GitHub counts a skipped required job as passed.
+
+The release PR is the one that the bot `depot-code-access[bot]` opened from the branch `release/master` of this repo. The job asks GitHub for the author, because the event of the queue has only the number of the PR. A PR of anybody else with the same title or branch name runs every job. The jobs also run when `scope` fails.
+
+The two test jobs are not a matrix, because a skipped matrix does not report `CI / test (tests)` and `CI / test (demo)`, which the branch rules require. The workflow [[.depot/workflows/site.yml]] is not required, so it leaves the release PR out with `paths-ignore` and lists nothing there.
+
+### The cache of the checks
+
+A PR and the queue read only the caches of their own branch and of `master`, and `master` runs no check.
+
+So the speed does not come from a cache of `master`. sccache keeps every compiled crate in Depot Cache for all branches, and the cargo tools are downloaded as binaries. The nightly site saves the pnpm store on `master` for the other jobs.
 
 ## Release
 
@@ -137,15 +151,19 @@ The command `sampo add` writes the file. Install it with `cargo install --locked
 
 ### What a push to master does
 
-The workflow [[.depot/workflows/release.yml]] runs on a push to `master` only. Its job `ci` runs the checks on the pushed commit, and nothing publishes until they pass.
+The workflow [[.depot/workflows/release.yml]] ships either a nightly or a release. Its jobs are `plan`, `build`, `site`, and `publish`, and each waits for the one before it. So a commit that does not build ships nothing.
 
-1. A push that adds a changeset builds a nightly, such as `0.1.0-nightly.20261220.31`, publishes every crate with that version to crates.io, tags it `v<version>`, and replaces the prerelease "Nightly" with it. Each crate of a nightly needs the exact version of the others.
-2. While a changeset waits, the job `release` opens or updates the pull request "chore: release orckales" from the branch `release/master`. It removes the changesets, sets the new version, and writes the changelogs. GitHub signs its commit, because `master` takes only signed commits. The job then adds a second commit, which updates `orckales-core` in the `Cargo.lock` of each fixture, because the fixtures are outside the workspace.
-3. A merge of that pull request makes the stable release: the crates on crates.io, the tags, and the GitHub release `orckales v<version>`. Only the user merges it, because a version on crates.io stays there for good.
+The script [[.depot/plan.sh]] picks the channel. The push is `prod` when it sets the version of the workspace to one that has a changelog, which only the merge of the release PR does. Else it is `nightly`. A trigger cannot tell the two apart, and a skipped job shows on the commit. So both channels run the same jobs, named `nightly publish` or `prod publish`, and the steps differ.
 
-A release has the archive `cargo-orckales-<arch>-unknown-linux-gnu.tar.gz` for `x86_64` and `aarch64`, the `.crate` file of each crate, and `badge.json` for the badges of the README. The tag `v<version>` tells that a stable release is done, so a release that fails before its tag runs again on the next push.
+1. A nightly deploys the site to `nightly.orckales.wgw.lol`. A push that adds a changeset also publishes every crate to crates.io with a version such as `0.1.0-nightly.20261220.31`, tags it `v<version>`, and replaces the prerelease "Nightly". Each crate of a nightly needs the exact version of the others.
+2. While a changeset waits, the job `publish` then opens or updates the pull request "chore: release orckales" from the branch `release/master`. It removes the changesets, sets the new version, and writes the changelogs. GitHub signs its commit, because `master` takes only signed commits. The job adds a second commit, which updates `orckales-core` in the `Cargo.lock` of each fixture, because the fixtures are outside the workspace. It approves the last commit as `olstenlarck`.
+3. A merge of that pull request makes the release: the site at `orckales.wgw.lol`, the crates on crates.io, the tags, and the GitHub release `orckales v<version>`. The user starts it with "Merge when ready". No job does, because a version on crates.io stays there for good.
 
-Both jobs that publish read the secret `CARGO_REGISTRY_TOKEN` of Depot CI. Its variant `orckales` applies to this repo and to the branch `master` only, so no pull request reads it. The job `check` runs `cargo publish --workspace --dry-run`, so a crate that crates.io would refuse for its manifest or its files fails before it lands.
+When a job of a release fails, retry it with `depot ci retry`. The next push does not finish the release, because it is a nightly.
+
+A release has the archive `cargo-orckales-<arch>-unknown-linux-gnu.tar.gz` for `x86_64` and `aarch64`, the `.crate` file of each crate, and `badge.json` for the badges of the README.
+
+The job `publish` reads two secrets of Depot CI: `CARGO_REGISTRY_TOKEN` for crates.io, and `OLSTENLARCK_HQ_PAT` for the approval. Both apply to the branch `master` only, so no pull request reads them. The job `check` runs `cargo publish --workspace --dry-run`, so a crate that crates.io would refuse for its manifest or its files fails before it lands.
 
 The demo is not published, so its manifest has `publish = false`, and the packaging and the check of the changesets leave it out.
 
@@ -153,4 +171,4 @@ The command `cargo orckales lint` fetches the lints at the tag `v<version>` of i
 
 The badges of the README read `badge.json` through `badgen.net/https/`, from `releases/latest/download/` and `releases/download/nightly/`. Badgen has no badge for the newest prerelease of a crate, and its crates.io badge shows the highest version, nightly or stable.
 
-The site has its own deploy, which no release starts. See [[website#Deploy]].
+The page of the site describes its deploys. See [[website#Deploy]].
