@@ -116,7 +116,9 @@ The job `scope` of [[.depot/workflows/ci.yml]] finds the release PR, on the PR a
 
 The release PR is the one that the bot `depot-code-access[bot]` opened from the branch `release/master` of this repo. The job asks GitHub for the author, because the event of the queue has only the number of the PR. A PR of anybody else with the same title or branch name runs every job. The jobs also run when `scope` fails.
 
-The two test jobs are not a matrix, because a skipped matrix does not report `CI / test (tests)` and `CI / test (demo)`, which the branch rules require. The workflow [[.depot/workflows/site.yml]] is not required, so it runs only for a change to `docs` or `site`, and a release PR does not list it.
+The two test jobs are not a matrix, because a skipped matrix does not report `ci / test (tests)` and `ci / test (demo)`, which the branch rules require. Depot CI names each check `<workflow> / <job>`, so a new name of a workflow or a job changes the names in the rules too.
+
+The preview of the site is not a job of this workflow, because a skipped job shows on the pull request. The workflow [[.depot/workflows/preview.yml]] runs only for a change to `docs` or `site`, so no other pull request lists it, and a release PR does not either. It is not required.
 
 ### The cache of the checks
 

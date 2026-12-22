@@ -42,7 +42,7 @@ cargo install --locked cargo-dylint dylint-link   # only for `cargo orckales lin
 orckales-core = "0.1"
 ```
 
-A merge to `master` that changes the crates publishes a nightly, a prerelease such as `0.2.0-nightly.20261209.40`. Its docs are at https://nightly.orckales.wgw.lol. Cargo picks a nightly only by its exact version: `cargo install --locked orckales-cli --version 0.2.0-nightly.20261209.40`, with `orckales-core = "=0.2.0-nightly.20261209.40"`.
+A merge to `master` that adds a changeset publishes a nightly, a prerelease such as `0.2.0-nightly.20261209.40`. Its docs are at https://nightly.orckales.wgw.lol. Cargo picks a nightly only by its exact version: `cargo install --locked orckales-cli --version 0.2.0-nightly.20261209.40`, with `orckales-core = "=0.2.0-nightly.20261209.40"`.
 
 ## A property
 

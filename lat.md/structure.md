@@ -105,10 +105,9 @@ orckales/
 ├── .github/assets/                 # The hero of the README and the social preview of the repository, both screenshots of the landing page
 └── .depot/
     ├── workflows/ci.yml            # The checks of a pull request and of the merge queue
-    ├── workflows/site.yml          # The preview of the site for a pull request
+    ├── workflows/preview.yml       # The preview of the site for a pull request: deploys it, updates it, deletes it on close
     ├── workflows/release.yml       # The nightly or the release, on a push to `master`
     ├── plan.sh                     # Tells a push that ships a nightly from the merge of the release PR
-    ├── workflows/preview-cleanup.yml  # Deletes the preview of the site when its pull request closes
     ├── actions/setup/              # The toolchain, sccache, cargo tools, and rust-cache of a CI job
     ├── actions/setup-site/         # Node, pnpm, and the packages of the site
     ├── actions/publish-nightly/    # The crates, the tag, and the GitHub prerelease of a nightly
