@@ -38,4 +38,5 @@ pnpm build
 - The folder `lat.md` is the knowledge base of this repo, in the format of lat.md. A change to the behavior, the architecture, or a decision updates it in the same commit. The command `pnpm lat` runs `lat-core check`, which must pass.
 - The example in `examples/demo` has no gap, and CI fails when it gets one. A change to the runtime or to the gap check keeps it at zero gaps.
 - The fixture in `crates/orckales-cli/tests/fixtures/weak` is weak on purpose. Do not strengthen its oracles.
-- A change to `orckales-core` or `orckales-cli` that users see adds a changeset: `sampo add`, or a file in `.sampo/changesets/`. The page `lat.md/development.md` covers the release.
+- A pull request that changes what a user gets adds a changeset: one file in `.sampo/changesets/` that names every published crate. The section "Release" of `lat.md/development.md` gives the format and says how a release happens.
+- Never approve or merge the release pull request from `release/master`, because its merge publishes to crates.io. Only the user does.

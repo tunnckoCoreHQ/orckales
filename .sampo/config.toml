@@ -1,6 +1,6 @@
 [git]
 default_branch = "master"
-# `cargo orckales lint` fetches the lints at the tag `v<version>`.
+# A release tags each crate: `v<version>` for the CLI, and `<crate>-v<version>` for the others.
 short_tags = "orckales-cli"
 tag_unpublished = false
 
@@ -9,4 +9,5 @@ repository = "tunnckoCoreHQ/orckales"
 
 [packages]
 ignore_unpublished = true
-fixed = [["cargo/orckales-core", "cargo/orckales-cli"]]
+# Every crate takes its version from the workspace, so they are one group.
+fixed = [["cargo/orckales-cli", "cargo/orckales-core"]]
