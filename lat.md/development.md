@@ -112,22 +112,45 @@ The label "do not merge" holds a PR. While it is there, the required job `label`
 
 ## Release
 
-[Sampo](https://github.com/bruits/sampo) versions the two published crates, `orckales-core` and `orckales-cli`, as one group: they always have the same version.
+Sampo versions orckales from changesets, and CI makes each release. A release has every crate on crates.io, and a GitHub release with the binary for Linux.
 
-The file [[.sampo/config.toml]] holds the setup. The demo is not published.
+Every published crate takes one version from [[Cargo.toml]], and [[.sampo/config.toml]] holds them in one fixed group. A release tags each crate: `v<version>` for `orckales-cli`, and `<crate>-v<version>` for the others. A crate names another crate of the workspace with a `version` and a `path`, because crates.io takes no dependency without a version.
 
-1. A PR that changes what users get adds a changeset: run `sampo add`, or write a file in `.sampo/changesets/` that names `cargo/orckales-core` and `cargo/orckales-cli` with `patch`, `minor`, or `major`, and a line for the changelog.
-2. When a push to `master` adds a changeset, the job `nightly` publishes both crates as `<version>-nightly.<date>.<count>`, for example `0.1.0-nightly.20261209.27`. The part `<version>` is the version of the release PR, `<date>` is the UTC date of the commit as `YYYYMMDD`, and `<count>` is the number of commits. The job pushes the tag `v<version>-nightly.<date>.<count>`, which has no GitHub release. Cargo takes a nightly only by its exact version.
-3. The job `nightly` then moves the tag `nightly` to the commit of that nightly and replaces the GitHub prerelease "Nightly" on it. The repository has one such prerelease, and it holds the last nightly. Its notes give the install command, the dependency line for `orckales-core`, the commit, and the changelog.
-4. On every push to `master`, the job `release` opens or updates the release PR, "chore: release orckales", from the branch `release/master`. That PR sets the version and writes the `CHANGELOG.md` of each crate. Sampo makes the branch again from `master` on each run, with one commit. The job then adds a second commit, which updates `orckales-core` in the `Cargo.lock` of each fixture. Both commits go through the GitHub API, which signs them, because `master` takes only signed commits.
-5. A merge of the release PR removes the last changesets. The job `release` then publishes both crates to crates.io, pushes the tags `v<version>` and `orckales-core-v<version>`, and creates the GitHub release `orckales v<version>`, marked as the latest.
+### Add a changeset
 
-The stable release and the prerelease "Nightly" have the same four assets: `cargo-orckales-x86_64-unknown-linux-gnu.tar.gz`, `cargo-orckales-aarch64-unknown-linux-gnu.tar.gz`, and the `.crate` file of each crate from `cargo package`. The job `binaries` builds each binary on a sandbox of its own architecture. The job `plan` lets it run only on a push that publishes: one that adds a changeset, or one that removes the last changesets.
+A pull request that changes what a user gets adds one Markdown file in `.sampo/changesets/`. A pull request that changes only the docs, the tests, or CI adds none.
 
-Each of the two releases also has the asset `badge.json`, with the version in the JSON format of badgen. The stable and nightly badges of the README read it through `badgen.net/https/`, from `releases/latest/download/badge.json` and `releases/download/nightly/badge.json`. Badgen has no badge for the newest prerelease of a crate, and its crates.io badge shows the highest version, nightly or stable.
+```md
+---
+cargo/orckales-cli: patch
+cargo/orckales-core: patch
+---
 
-The command `cargo orckales lint` fetches the lints at the tag `v<version>` of its own version, so every published version has that tag.
+The command `cargo orckales lint` lints every package of the workspace.
+```
 
-The crates.io token is the Depot CI secret `CARGO_REGISTRY_TOKEN`, for the branch `master` of this repository only.
+- The changeset names both published crates with one level: `patch` for a fix, `minor` for a new feature, and `major` for a change that breaks a user. The notes of a release come from the changelog of `orckales-cli`, which gets only the lines of the changesets that name it.
+- The text says what a user gets, in one line of the notes.
+- The job `check` fails for a changeset that leaves a published crate out, and for one outside the fixed group. So a pull request that adds a crate adds it to the group and to each changeset that waits.
+
+The command `sampo add` writes the file. Install it with `cargo install --locked sampo@0.28.0`.
+
+### What a push to master does
+
+The workflow [[.depot/workflows/release.yml]] runs on a push to `master` only. Its job `ci` runs the checks on the pushed commit, and nothing publishes until they pass.
+
+1. A push that adds a changeset builds a nightly, such as `0.1.0-nightly.20261220.31`, publishes every crate with that version to crates.io, tags it `v<version>`, and replaces the prerelease "Nightly" with it. Each crate of a nightly needs the exact version of the others.
+2. While a changeset waits, the job `release` opens or updates the pull request "chore: release orckales" from the branch `release/master`. It removes the changesets, sets the new version, and writes the changelogs. GitHub signs its commit, because `master` takes only signed commits. The job then adds a second commit, which updates `orckales-core` in the `Cargo.lock` of each fixture, because the fixtures are outside the workspace.
+3. A merge of that pull request makes the stable release: the crates on crates.io, the tags, and the GitHub release `orckales v<version>`. Only the user merges it, because a version on crates.io stays there for good.
+
+A release has the archive `cargo-orckales-<arch>-unknown-linux-gnu.tar.gz` for `x86_64` and `aarch64`, the `.crate` file of each crate, and `badge.json` for the badges of the README. The tag `v<version>` tells that a stable release is done, so a release that fails before its tag runs again on the next push.
+
+Both jobs that publish read the secret `CARGO_REGISTRY_TOKEN` of Depot CI. Its variant `orckales` applies to this repo and to the branch `master` only, so no pull request reads it. The job `check` runs `cargo publish --workspace --dry-run`, so a crate that crates.io would refuse for its manifest or its files fails before it lands.
+
+The demo is not published, so its manifest has `publish = false`, and the packaging and the check of the changesets leave it out.
+
+The command `cargo orckales lint` fetches the lints at the tag `v<version>` of its own version, so every published version has that tag, a nightly too.
+
+The badges of the README read `badge.json` through `badgen.net/https/`, from `releases/latest/download/` and `releases/download/nightly/`. Badgen has no badge for the newest prerelease of a crate, and its crates.io badge shows the highest version, nightly or stable.
 
 The site has its own deploy, which no release starts. See [[website#Deploy]].
